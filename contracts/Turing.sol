@@ -10,12 +10,16 @@ contract Turing is ERC20 {
     mapping(string => address) public users;
     mapping(address => uint256) private votingCounter;
     mapping(address => string) private addresses;
-    address private immutable owner;
+    mapping(address => mapping(address => bool)) private hasVote;
+    address public immutable owner;
     bool private voting;
 
     error Forbidden();
     error Unauthorized(string detail);
     error InvalidTuringQuantity();
+    error VotingHasClosed();
+    error DuplicatedVote();
+    error SelfVote();
 
     function decimals() public view virtual override returns (uint8) {
         return 0;
@@ -48,19 +52,24 @@ contract Turing is ERC20 {
         setUser("nome18", 0xdD2FD4581271e230360230F9337D5c0430Bf44C0);
         setUser("nome19", 0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199);
         owner = msg.sender;
+        voting = true;
     }
 
-    modifier requireAuthorization(string calldata username) {
+    modifier authGuard() {
         if (addresses[msg.sender].equal("")) {
-            revert Unauthorized("unauthorized tx caller");
-        }
-        if (users[username] == address(0)) {
-            revert Unauthorized("unauthorized username");
+            revert Unauthorized("Invalid tx caller");
         }
         _;
     }
 
-    modifier requireOwnerOrTeacher() {
+    modifier usernameGuard(string calldata username) {
+        if (users[username] == address(0)) {
+            revert Unauthorized("Invalid username");
+        }
+        _;
+    }
+
+    modifier adminGuard() {
         if (msg.sender != owner && msg.sender != users["roberta"]) {
             revert Forbidden();
         }
@@ -70,24 +79,24 @@ contract Turing is ERC20 {
     function updateUser(
         string calldata username,
         address addr
-    ) public requireOwnerOrTeacher {
+    ) public adminGuard {
         users[username] = addr;
         delete addresses[users[username]];
         addresses[addr] = username;
     }
 
-    function votingOn() public requireOwnerOrTeacher {
+    function votingOn() public adminGuard {
         voting = true;
     }
 
-    function votingOff() public requireOwnerOrTeacher {
+    function votingOff() public adminGuard {
         voting = false;
     }
 
     function issueToken(
         string calldata username,
         uint256 turings
-    ) public requireAuthorization(username) {
+    ) public authGuard usernameGuard(username) {
         address user = users[username];
         _mint(user, turings);
     }
@@ -95,12 +104,25 @@ contract Turing is ERC20 {
     function vote(
         string calldata username,
         uint256 turings
-    ) public requireAuthorization(username) {
+    ) public authGuard usernameGuard(username) {
+        if (!voting) {
+            revert VotingHasClosed();
+        }
+
         if (turings > 2) {
             revert InvalidTuringQuantity();
         }
 
         address user = users[username];
+
+        if (msg.sender == user) {
+            revert SelfVote();
+        }
+
+        if (hasVote[msg.sender][user]) {
+            revert DuplicatedVote();
+        }
+
         _mint(user, turings);
 
         uint256 votingCount = votingCounter[msg.sender];
@@ -110,5 +132,6 @@ contract Turing is ERC20 {
             votingCount = 0;
         }
         votingCounter[msg.sender] = votingCount;
+        hasVote[msg.sender][user] = true;
     }
 }
