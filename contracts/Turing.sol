@@ -7,11 +7,11 @@ import "@openzeppelin/contracts/utils/Strings.sol";
 contract Turing is ERC20 {
     using Strings for string;
 
+    address public immutable owner;
     mapping(string => address) public users;
     mapping(address => uint256) private votingCounter;
     mapping(address => string) private addresses;
     mapping(address => mapping(address => bool)) private hasVote;
-    address public immutable owner;
     bool private voting;
 
     error Forbidden();

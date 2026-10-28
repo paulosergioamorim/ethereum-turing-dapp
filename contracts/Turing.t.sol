@@ -2,22 +2,22 @@ import { Test } from "forge-std/Test.sol";
 import { Turing } from "./Turing.sol";
 
 contract TuringTest is Test {
-    Turing immutable turing;
-    address immutable roberta;
-    address immutable owner;
+    Turing turing;
+    address teacher;
     string commonUsername;
-    address immutable commonUser;
+    address commonUser;
     string otherUsername;
-    address immutable guest;
+    address guest;
+    address owner;
 
-    constructor() {
+    function setUp() public {
         turing = new Turing();
-        roberta = turing.users("roberta");
-        owner = turing.owner();
+        teacher = turing.users("roberta");
         commonUsername = "nome1";
         commonUser = turing.users("nome1");
         otherUsername = "nome2";
         guest = address(0x1234);
+        owner = turing.owner();
     }
 
     function test_ShouldBeRejectByForbidden() public {
@@ -34,7 +34,7 @@ contract TuringTest is Test {
 
     function test_ShouldBeCallByTeacher() public {
         vm.expectCall(address(turing), abi.encodeCall(turing.votingOn, ()));
-        vm.prank(roberta);
+        vm.prank(teacher);
         turing.votingOn();
     }
 
@@ -54,8 +54,9 @@ contract TuringTest is Test {
         require(turing.balanceOf(commonUser) == 0, "balance should be 0");
         string[10] memory usernames = ["nome2", "nome3", "nome4", "nome5", "nome6", "nome7", "nome8", "nome9", "nome10", "nome11"];
 
+        vm.startPrank(commonUser);
+
         for (uint256 i = 0; i < 10; i++) {
-            vm.prank(commonUser);
             turing.vote(usernames[i], 1);
         }
 
@@ -83,18 +84,16 @@ contract TuringTest is Test {
     }
 
     function test_ShouldRevertWithDuplicatedVote() public {
-        vm.prank(commonUser);
+        vm.startPrank(commonUser);
         turing.vote(otherUsername, 1);
         vm.expectRevert("DuplicatedVote()");
-        vm.prank(commonUser);
         turing.vote(otherUsername, 1);
     }
 
     function test_ShouldRevertWithVotingHasClosed() public {
-        vm.prank(roberta);
+        vm.startPrank(teacher);
         turing.votingOff();
         vm.expectRevert("VotingHasClosed()");
-        vm.prank(commonUser);
         turing.vote(otherUsername, 1);
     }
 }
