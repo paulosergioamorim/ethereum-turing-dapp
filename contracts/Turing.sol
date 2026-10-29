@@ -20,6 +20,8 @@ contract Turing is ERC20 {
     error VotingHasClosed();
     error DuplicatedVote();
     error SelfVote();
+    event VotingChanged(bool enabled);
+    event TuringsEmitted(string username, uint256 turings);
 
     function decimals() public view virtual override returns (uint8) {
         return 0;
@@ -87,10 +89,12 @@ contract Turing is ERC20 {
 
     function votingOn() public adminGuard {
         voting = true;
+        emit VotingChanged(voting);
     }
 
     function votingOff() public adminGuard {
         voting = false;
+        emit VotingChanged(voting);
     }
 
     function issueToken(
@@ -99,6 +103,7 @@ contract Turing is ERC20 {
     ) public adminGuard usernameGuard(username) {
         address user = users[username];
         _mint(user, turings);
+        emit TuringsEmitted(username, turings);
     }
 
     function vote(
@@ -124,11 +129,13 @@ contract Turing is ERC20 {
         }
 
         _mint(user, turings);
+        emit TuringsEmitted(username, turings);
 
         uint256 votingCount = votingCounter[msg.sender];
         votingCount++;
         if (votingCount == 10) {
             _mint(msg.sender, 1);
+            emit TuringsEmitted(addresses[msg.sender], 1);
             votingCount = 0;
         }
         votingCounter[msg.sender] = votingCount;
