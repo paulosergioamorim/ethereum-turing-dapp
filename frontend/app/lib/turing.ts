@@ -42,8 +42,8 @@ export const config = {
       : "",
   chainId:
     /^\d+$/.test(rawChainId) &&
-    Number.isSafeInteger(Number(rawChainId)) &&
-    Number(rawChainId) > 0
+      Number.isSafeInteger(Number(rawChainId)) &&
+      Number(rawChainId) > 0
       ? Number(rawChainId)
       : null,
   rpcUrl: environment.VITE_RPC_URL?.trim() || "",
@@ -67,7 +67,7 @@ export function sameAddress(a: string, b: string) {
   return !!a && !!b && a.toLowerCase() === b.toLowerCase();
 }
 export function shortAddress(address: string) {
-  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+  return `${address.slice(0, 6)}...${address.slice(-4)}`;
 }
 export function formatTurings(value: bigint) {
   return new Intl.NumberFormat("pt-BR").format(value);
