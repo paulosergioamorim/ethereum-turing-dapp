@@ -96,7 +96,7 @@ contract Turing is ERC20 {
     function issueToken(
         string calldata username,
         uint256 turings
-    ) public authGuard usernameGuard(username) {
+    ) public adminGuard usernameGuard(username) {
         address user = users[username];
         _mint(user, turings);
     }
