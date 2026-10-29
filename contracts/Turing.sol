@@ -109,7 +109,7 @@ contract Turing is ERC20 {
             revert VotingHasClosed();
         }
 
-        if (turings > 2) {
+        if (turings == 0 || turings > 2) {
             revert InvalidTuringQuantity();
         }
 

@@ -63,10 +63,16 @@ contract TuringTest is Test {
         require(turing.balanceOf(commonUser) == 1, "balance should be 1 after 10 votes");
     }
 
-    function test_ShouldRevertWithInvalidTurings() public {
+    function test_ShouldRevertWithInvalidTuringsMoreThan2() public {
         vm.expectRevert("InvalidTuringQuantity()");
         vm.prank(commonUser);
         turing.vote(otherUsername, 3);
+    }
+
+    function test_ShouldRevertWithInvalidTuringsMint0() public {
+        vm.expectRevert("InvalidTuringQuantity()");
+        vm.prank(commonUser);
+        turing.vote(otherUsername, 0);
     }
 
     function test_ShouldMintOneTuring() public {
