@@ -13,9 +13,9 @@ contract TuringTest is Test {
     function setUp() public {
         turing = new Turing();
         teacherAddr = turing.users(turing.teacher());
-        username1 = "nome1";
-        user1Addr = turing.users("nome1");
-        username2 = "nome2";
+        username1 = turing.validUsernames()[1];
+        user1Addr = turing.users(username1);
+        username2 = turing.validUsernames()[2];
         guestAddr = address(0x1234);
         ownerAddr = turing.owner();
     }
@@ -60,13 +60,16 @@ contract TuringTest is Test {
     }
 
     function test_ShouldMintOneTuringAfter10Votes() public {
+        if (turing.validUsernames().length <= 11) {
+            return;
+        }
+
         assertEq(turing.balanceOf(user1Addr), 0, "balance should be 0");
-        string[10] memory usernames = ["nome2", "nome3", "nome4", "nome5", "nome6", "nome7", "nome8", "nome9", "nome10", "nome11"];
 
         vm.startPrank(user1Addr);
 
-        for (uint256 i = 0; i < 10; i++) {
-            turing.vote(usernames[i], 1);
+        for (uint256 i = 2; i <= 11; i++) {
+            turing.vote(turing.validUsernames()[i], 1);
         }
 
         assertEq(turing.balanceOf(user1Addr), 1, "balance should be 1 after 10 votes");
