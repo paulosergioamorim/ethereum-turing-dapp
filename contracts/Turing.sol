@@ -81,7 +81,7 @@ contract Turing is ERC20 {
     }
 
     modifier adminGuard() {
-        if (msg.sender != owner && msg.sender != users["roberta"]) {
+        if (msg.sender != owner && msg.sender != users[teacher]) {
             revert Forbidden();
         }
         _;
