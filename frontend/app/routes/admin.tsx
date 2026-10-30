@@ -19,6 +19,8 @@ export function meta({}: Route.MetaArgs) {
   ];
 }
 
+// AdminGuard controla a apresentação; as mesmas ações também são validadas por
+// execute e pelo contrato. Reutilizar TuringForm evita divergir regras entre páginas.
 export default function Admin() {
   return (
     <AdminGuard>

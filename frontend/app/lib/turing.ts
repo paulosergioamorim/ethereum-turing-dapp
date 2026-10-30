@@ -1,3 +1,4 @@
+/** Configuração pública, ABI, leitura consistente do contrato e regras de apresentação. */
 import {
   Contract,
   Interface,
@@ -8,15 +9,14 @@ import {
   type Provider,
 } from "ethers";
 
-// The public mapping is not enumerable. Keep this list aligned with setUser in Turing.sol.
-export const STUDENT_NAMES = Array.from(
-  { length: 19 },
-  (_, i) => `nome${i + 1}`,
-);
+// Chave reservada pelo adminGuard do contrato; a lista de alunos vem de validUsernames.
 export const TEACHER_NAME = "roberta";
+// ABI mínima: getters, ações, eventos e erros consumidos pelo frontend.
+// Deve corresponder à versão implantada, especialmente às assinaturas dos eventos.
 export const TURING_ABI = [
   "function owner() view returns (address)",
   "function users(string) view returns (address)",
+  "function validUsernames() view returns (string[])",
   "function balanceOf(address) view returns (uint256)",
   "function decimals() view returns (uint8)",
   "function vote(string username, uint256 turings)",
@@ -34,10 +34,12 @@ export const TURING_ABI = [
   "error SelfVote()",
 ] as const;
 
+// Variáveis VITE_* são embutidas no bundle e públicas. Não são configuração de segredos.
 const environment = import.meta.env ?? {};
 const rawAddress = environment.VITE_TURING_ADDRESS?.trim() ?? "";
 const rawChainId = environment.VITE_CHAIN_ID?.trim() ?? "";
 const rpcUrl = environment.VITE_RPC_URL?.trim() ?? "";
+// WS explícito tem prioridade; VITE_RPC_URL também pode ser um endpoint ws(s).
 const wsRpcUrl =
   environment.VITE_WS_RPC_URL?.trim() ||
   (/^wss?:\/\//i.test(rpcUrl) ? rpcUrl : "");
@@ -62,20 +64,27 @@ export const configurationError =
       ? "Configure VITE_WS_RPC_URL com um endereço ws:// ou wss://."
       : "";
 
+/** Codinome, endereço atual e saldo inteiro em Turings; não é saldo de ETH para gás. */
 export type Student = { name: string; address: string; balance: bigint };
+/** Uma leitura da cadeia usada em conjunto por ranking, permissões e estado da votação. */
 export type Snapshot = {
+  /** Alunos ordenados por saldo; exclui a professora e cadastros com endereço zero. */
   students: Student[];
   owner: string;
   teacher: string;
   votingEnabled: boolean;
+  /** Bloco ao qual todas as consultas desta leitura foram fixadas. */
   block: number;
+  /** Horário local em que a leitura terminou; não é o timestamp do bloco. */
   updatedAt: Date;
 };
 export type Action = "vote" | "issueToken" | "votingOn" | "votingOff";
 
+/** Compara identidade ignorando checksum/capitalização; duas strings vazias não identificam conta. */
 export function sameAddress(a: string, b: string) {
   return !!a && !!b && a.toLowerCase() === b.toLowerCase();
 }
+/** Abreviação somente visual; RPCs e assinaturas sempre recebem o endereço completo. */
 export function shortAddress(address: string) {
   return `${address.slice(0, 6)}...${address.slice(-4)}`;
 }
@@ -84,6 +93,7 @@ export function formatTurings(value: bigint) {
 }
 
 export function sortRanking(students: Student[]) {
+  // Preserva o array recebido e a precisão bigint; empates têm ordem natural nome2 < nome10.
   return [...students].sort((a, b) =>
     a.balance === b.balance
       ? a.name.localeCompare(b.name, "pt-BR", { numeric: true })
@@ -93,6 +103,7 @@ export function sortRanking(students: Student[]) {
   );
 }
 
+/** Converte o texto do campo em uint256 inteiro, sem parseFloat, Number ou parseEther. */
 export function parseQuantity(value: string, action: "vote" | "issueToken") {
   if (!/^\d+$/.test(value))
     throw new Error("Informe uma quantidade inteira e positiva de Turings.");
@@ -105,7 +116,20 @@ export function parseQuantity(value: string, action: "vote" | "issueToken") {
   return quantity;
 }
 
-// Pin all reads to one block, including the event that triggered the update.
+/** Consulta a lista completa em uma chamada; um array vazio também é um resultado válido. */
+async function readValidUsernames(
+  contract: Contract,
+  blockTag: number,
+): Promise<string[]> {
+  const usernames = (await contract.validUsernames({ blockTag })) as string[];
+  return [...new Set(usernames)];
+}
+
+/**
+ * Consulta a fonte de verdade: saldos via balanceOf e votação via histórico de eventos.
+ * minimumBlock é o piso informado pelo evento/recibo, evitando retornar antes dele.
+ * As consultas usam um mesmo blockTag para não misturar estados de blocos diferentes.
+ */
 export async function readSnapshot(
   provider: Provider,
   address: string,
@@ -123,23 +147,31 @@ export async function readSnapshot(
       "Não há contrato neste endereço e rede. Confira a configuração e o deploy.",
     );
   const contract = new Contract(address, TURING_ABI, provider);
+  // O mesmo bloco vale para os getters, os saldos e o limite do histórico VotingChanged.
   const overrides = { blockTag: block };
-  const [owner, teacher, decimals, accounts, votingEvents] = await Promise.all([
+  const [owner, teacher, decimals, usernames, votingEvents] = await Promise.all([
     contract.owner(overrides) as Promise<string>,
     contract.users(TEACHER_NAME, overrides) as Promise<string>,
     contract.decimals(overrides) as Promise<bigint>,
-    Promise.all(
-      STUDENT_NAMES.map(async (name) => ({
-        name,
-        address: (await contract.users(name, overrides)) as string,
-      })),
-    ),
+    readValidUsernames(contract, block),
+    // voting é privado, sem getter: reconstruímos o estado desde o primeiro evento.
+    // Esta consulta exige que o RPC aceite o intervalo histórico solicitado.
     contract.queryFilter(contract.filters.VotingChanged(), 0, block),
   ]);
   if (decimals !== 0n)
     throw new Error(
       "O contrato configurado não utiliza Turings inteiros (decimals = 0).",
     );
+  // Os codinomes são descobertos na cadeia; users fornece seus endereços atuais.
+  // A professora mantém suas permissões, mas não participa dos seletores nem do ranking.
+  const accounts = await Promise.all(
+    usernames
+      .filter((name) => name !== TEACHER_NAME)
+      .map(async (name) => ({
+        name,
+        address: (await contract.users(name, overrides)) as string,
+      })),
+  );
   const students = await Promise.all(
     accounts
       .filter(
@@ -157,7 +189,8 @@ export async function readSnapshot(
     owner,
     teacher,
     students: sortRanking(students),
-    // The constructor opens voting; later changes are recorded by this event.
+    // Sem eventos, vale o estado aberto do construtor atual. O último VotingChanged
+    // fornece o estado posterior; não se trata de uma previsão otimista do frontend.
     votingEnabled:
       votingEvents.length === 0 ||
       Boolean(contract.interface.parseLog(votingEvents[votingEvents.length - 1])!.args.enabled),
@@ -176,6 +209,7 @@ const errorMessages: Record<string, string> = {
   SelfVote: "Não é permitido votar em si mesmo.",
 };
 
+/** Traduz recusas da carteira e custom errors Solidity para os avisos e toasts. */
 export function explainError(error: unknown): string {
   if (
     isError(error, "ACTION_REJECTED") ||
@@ -195,7 +229,7 @@ export function explainError(error: unknown): string {
         if (decoded && errorMessages[decoded.name])
           return errorMessages[decoded.name];
       } catch {
-        /* The configured address might expose another ABI. */
+        // Outro contrato/ABI pode produzir dados que não conseguimos decodificar.
       }
     }
     return "O contrato recusou a transação. Confira o cadastro, as regras e se a votação está aberta.";

@@ -18,6 +18,7 @@ export function meta({}: Route.MetaArgs) {
   ];
 }
 
+// A página só compõe componentes: conexões e estado são compartilhados pelo root.
 export default function Home() {
   return (
     <div className="space-y-7">

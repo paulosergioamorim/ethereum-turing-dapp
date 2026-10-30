@@ -1,0 +1,6 @@
+# GitHub Linguist: contabiliza apenas Solidity e TypeScript nas estatísticas.
+* -linguist-detectable
+
+*.sol linguist-detectable linguist-language=Solidity
+*.ts linguist-detectable linguist-language=TypeScript
+*.tsx linguist-detectable linguist-language=TypeScript

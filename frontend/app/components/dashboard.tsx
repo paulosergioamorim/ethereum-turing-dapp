@@ -1,3 +1,4 @@
+/** Componentes das duas páginas. Consomem contextos, sem abrir assinaturas próprias. */
 import { useId, useState, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -29,9 +30,14 @@ import {
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "~/components/ui/native-select";
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import {
   Table,
   TableBody,
@@ -41,6 +47,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import {
+  config,
   configurationError,
   formatTurings,
   sameAddress,
@@ -96,9 +103,11 @@ export function PageHeading({ admin = false }: { admin?: boolean }) {
   );
 }
 
+/** Métricas do mesmo snapshot usado pelo ranking, mantendo bloco e saldos coerentes. */
 export function Stats() {
   const { snapshot, username } = useTuring();
   const { address } = useEthereum();
+  // Ausência do aluno produz "—"; saldo real zero continua sendo exibido como 0.
   const balance = snapshot?.students.find((student) =>
     sameAddress(student.address, address),
   )?.balance;
@@ -156,6 +165,7 @@ export function Stats() {
   );
 }
 
+/** Distingue falta de conexão, falta de cadastro e proprietário sem codinome. */
 export function ParticipationNotice() {
   const { address, connect, connecting, hasWallet } = useEthereum();
   const { snapshot, isRegistered, isAdmin } = useTuring();
@@ -188,17 +198,29 @@ export function ParticipationNotice() {
   return null;
 }
 
+/** Mesmo formulário para voto/emissão; mode escolhe regras e método de execute. */
 export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
+  // IDs não colidem quando os dois formulários aparecem juntos no painel administrativo.
   const id = useId();
   const { address } = useEthereum();
   const { snapshot, readyToWrite, isRegistered, isAdmin, busy, execute } =
     useTuring();
+  // name é o codinome enviado ao contrato; quantity é "1"/"2" no voto e texto livre
+  // na emissão. A conversão em bigint fica em parseQuantity, preservando uint256.
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("1");
   const vote = mode === "vote";
+  // A professora já foi excluída em readSnapshot; para voto, exclui também o próprio aluno.
   const students = (snapshot?.students ?? []).filter(
     (s) => !vote || !sameAddress(s.address, address),
   );
+  // O Select usa o codinome como valor, conforme os argumentos de vote/issueToken.
+  // A origem dos itens é o snapshot carregado de validUsernames no contrato.
+  const studentOptions = students.map((student) => ({
+    value: student.name,
+    label: student.name,
+  }));
+  // Uma troca de conta/cadastro pode invalidar a seleção anterior sem remontar o formulário.
   const validName = students.some((s) => s.name === name) ? name : "";
   const disabled =
     !readyToWrite ||
@@ -206,6 +228,7 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
     busy;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Mantém os campos em caso de recusa/erro; limpa só na confirmação da sessão atual.
     if (await execute(mode, validName, quantity)) {
       setName("");
       setQuantity("1");
@@ -241,24 +264,50 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
             className="space-y-5 disabled:opacity-60"
           >
             <div className="space-y-2">
-              <Label htmlFor={`${id}-student`}>Codinome do aluno</Label>
-              <NativeSelect
-                id={`${id}-student`}
+              <Label id={`${id}-student-label`} htmlFor={`${id}-student`}>
+                Codinome do aluno
+              </Label>
+              <Select<string>
+                name="username"
                 required
-                value={validName}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full [&_select]:h-11"
-                aria-describedby={`${id}-student-help`}
+                value={validName || null}
+                items={studentOptions}
+                disabled={disabled || students.length === 0}
+                onValueChange={(value) => setName(value ?? "")}
               >
-                <NativeSelectOption value="" disabled>
-                  Selecione um aluno
-                </NativeSelectOption>
-                {students.map((s) => (
-                  <NativeSelectOption key={s.name} value={s.name}>
-                    {s.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                <SelectTrigger
+                  id={`${id}-student`}
+                  aria-labelledby={`${id}-student-label`}
+                  aria-describedby={`${id}-student-help`}
+                  className="w-full data-[size=default]:h-11"
+                >
+                  <SelectValue
+                    placeholder={snapshot
+                      ? students.length > 0
+                        ? "Selecione um aluno"
+                        : "Nenhum aluno disponível"
+                      : "Aguardando a leitura dos alunos…"}
+                  />
+                </SelectTrigger>
+                <SelectContent align="start" alignItemWithTrigger={false}>
+                  <SelectGroup>
+                    <SelectLabel>Alunos cadastrados</SelectLabel>
+                    {students.map((student) => (
+                      <SelectItem
+                        key={student.name}
+                        value={student.name}
+                        label={student.name}
+                        title={student.address}
+                      >
+                        <span className="font-medium">{student.name}</span>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {shortAddress(student.address)}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
               <p
                 id={`${id}-student-help`}
                 className="text-xs text-muted-foreground"
@@ -269,29 +318,58 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-quantity`}>Quantidade de Turings</Label>
-              <div className="relative">
-                <Input
-                  id={`${id}-quantity`}
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]+"
-                  required
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
+              <Label
+                id={`${id}-quantity-label`}
+                htmlFor={vote ? undefined : `${id}-quantity`}
+              >
+                Quantidade de Turings
+              </Label>
+              {vote ? (
+                <div
+                  role="group"
+                  aria-labelledby={`${id}-quantity-label`}
                   aria-describedby={`${id}-quantity-help`}
-                  className="h-11 pr-16"
-                />
-                <span className="pointer-events-none absolute right-3 top-3 text-xs font-semibold text-muted-foreground">
-                  TPS
-                </span>
-              </div>
+                  className="grid grid-cols-2 gap-3"
+                >
+                  {["1", "2"].map((value) => (
+                    <Button
+                      key={value}
+                      type="button"
+                      variant={quantity === value ? "default" : "outline"}
+                      aria-pressed={quantity === value}
+                      disabled={disabled}
+                      onClick={() => setQuantity(value)}
+                      className="h-12 gap-2 text-base"
+                    >
+                      <Coins aria-hidden="true" />
+                      {value} TURING
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <div className="relative">
+                  <Input
+                    id={`${id}-quantity`}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]+"
+                    required
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    aria-describedby={`${id}-quantity-help`}
+                    className="h-11 pr-20"
+                  />
+                  <span className="pointer-events-none absolute right-3 top-3 text-xs font-semibold text-muted-foreground">
+                    TURING
+                  </span>
+                </div>
+              )}
               <p
                 id={`${id}-quantity-help`}
                 className="text-xs text-muted-foreground"
               >
                 {vote
-                  ? "1 ou 2 Turings por voto. Escolha um valor inteiro."
+                  ? "Escolha quantos Turings deseja distribuir neste voto."
                   : "Informe um valor inteiro maior que zero."}
               </p>
             </div>
@@ -339,10 +417,13 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
   );
 }
 
+/** Lista derivada do snapshot: recebe atualizações de eventos por contexto, não por polling. */
 export function Ranking() {
   const { snapshot, loading, refreshing, refresh, error, realtime } = useTuring();
   const { address, hasWallet } = useEthereum();
   const [search, setSearch] = useState("");
+  // Posições de competição: saldos empatados resultam em 1, 1, 3, por exemplo.
+  // Calcula antes da busca para o filtro visual não renumerar a colocação dos alunos.
   let position = 0;
   const ranked = (snapshot?.students ?? []).map((s, i, all) => {
     if (i === 0 || s.balance !== all[i - 1].balance) position = i + 1;
@@ -460,7 +541,7 @@ export function Ranking() {
                           {formatTurings(s.balance)}
                         </span>
                         <span className="ml-1.5 text-[10px] text-muted-foreground">
-                          TPS
+                          TURING
                         </span>
                       </TableCell>
                     </TableRow>
@@ -476,13 +557,15 @@ export function Ranking() {
             <div className="mx-5 mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-[11px] text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <span
-                  className={`size-1.5 rounded-full ${error ? "bg-amber-500" : "bg-emerald-500"}`}
+                  className={`size-1.5 rounded-full ${error || config.wsRpcUrl && !realtime ? "bg-amber-500" : "bg-emerald-500"}`}
                 />
                 {error
                   ? "Exibindo a última leitura válida"
                   : realtime
                     ? "Atualização em tempo real por eventos"
-                    : "Atualização manual · configure um RPC WebSocket para receber eventos"}
+                    : config.wsRpcUrl
+                      ? "Aguardando confirmação da assinatura de eventos…"
+                      : "Atualização manual · configure um RPC WebSocket para receber eventos"}
               </span>
               <span>
                 Bloco {snapshot.block.toLocaleString("pt-BR")} ·{" "}
@@ -496,6 +579,7 @@ export function Ranking() {
   );
 }
 
+/** Só envia comandos; o estado exibido volta da cadeia pelo mesmo snapshot global. */
 export function VotingControls() {
   const { execute, readyToWrite, busy, snapshot } = useTuring();
   return (
@@ -544,6 +628,7 @@ export function VotingControls() {
   );
 }
 
+/** Guarda de apresentação. O adminGuard Solidity continua obrigatório para autorizar a ação. */
 export function AdminGuard({ children }: { children: React.ReactNode }) {
   const { isAdmin, loading, snapshot } = useTuring();
   const { address, connect, connecting } = useEthereum();
