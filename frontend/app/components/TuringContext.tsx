@@ -91,7 +91,7 @@ export function TuringProvider({ children }: PropsWithChildren) {
   });
   const [busy, setBusy] = useState(false);
   // Ponte para o refresh da instância atual de synchronizeTuring; não dispara renderização.
-  const refreshRef = useRef<(minimumBlock?: number) => Promise<void>>(async () => {});
+  const refreshRef = useRef<(minimumBlock?: number, action?: Action) => Promise<void>>(async () => {});
   // Cada troca de conta/rede/provider invalida resultados da sessão anterior na UI.
   const session = useRef(0);
   // Trava síncrona evita envios duplicados antes que React aplique busy nos botões.
@@ -188,8 +188,7 @@ export function TuringProvider({ children }: PropsWithChildren) {
       reader instanceof WebSocketProvider,
       {
         snapshot(next) {
-          // Ponto em que os eventos se tornam reatividade React: publicar um novo objeto
-          // renderiza novamente Ranking, VotingStatus, formulários e permissões derivados.
+          // Publica o estado composto: a atualização parcial preserva os demais campos.
           setSnapshot(next);
           setError("");
         },
@@ -388,9 +387,9 @@ export function TuringProvider({ children }: PropsWithChildren) {
           message: messages[action],
           hash,
         });
-        // Atualiza também em HTTP: a confirmação da ação do próprio app dispara esta
-        // consulta explícita. Em WS ela complementa os eventos, sem depender só da entrega.
-        await refreshRef.current(receipt.blockNumber);
+        // O recibo atualiza apenas a parte afetada, inclusive em HTTP. O sincronizador
+        // evita repetir a consulta se os logs já atualizaram essa parte no mesmo bloco.
+        await refreshRef.current(receipt.blockNumber, action);
       }
       return currentSession === session.current;
     } catch (cause) {

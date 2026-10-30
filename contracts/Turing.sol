@@ -10,12 +10,12 @@ contract Turing is ERC20 {
 
     address public immutable owner;
     string public teacher;
+    bool public voting;
     string[] private _validUsernames;
     mapping(string => address) public users;
     mapping(address => uint256) private votingCounter;
     mapping(address => string) private addresses;
     mapping(address => mapping(address => bool)) private hasVote;
-    bool private voting;
 
     error Forbidden();
     error Unauthorized(string detail);
@@ -23,8 +23,8 @@ contract Turing is ERC20 {
     error VotingHasClosed();
     error DuplicatedVote();
     error SelfVote();
-    event VotingChanged(bool enabled);
-    event TuringsEmitted(string username, uint256 turings);
+    event VotingChanged();
+    event VoteCast();
 
     function validUsernames() public view returns (string[] memory) {
         return _validUsernames;
@@ -98,12 +98,12 @@ contract Turing is ERC20 {
 
     function votingOn() public adminGuard {
         voting = true;
-        emit VotingChanged(voting);
+        emit VotingChanged();
     }
 
     function votingOff() public adminGuard {
         voting = false;
-        emit VotingChanged(voting);
+        emit VotingChanged();
     }
 
     function issueToken(
@@ -112,7 +112,6 @@ contract Turing is ERC20 {
     ) public adminGuard usernameGuard(username) {
         address user = users[username];
         _mint(user, turings);
-        emit TuringsEmitted(username, turings);
     }
 
     function vote(
@@ -138,16 +137,15 @@ contract Turing is ERC20 {
         }
 
         _mint(user, turings);
-        emit TuringsEmitted(username, turings);
 
         uint256 votingCount = votingCounter[msg.sender];
         votingCount++;
         if (votingCount == 10) {
             _mint(msg.sender, 1);
-            emit TuringsEmitted(addresses[msg.sender], 1);
             votingCount = 0;
         }
         votingCounter[msg.sender] = votingCount;
         hasVote[msg.sender][user] = true;
+        emit VoteCast();
     }
 }

@@ -14,6 +14,7 @@ import {
 export const TURING_ABI = [
   "function owner() view returns (address)",
   "function teacher() view returns (string)",
+  "function voting() view returns (bool)",
   "function users(string) view returns (address)",
   "function validUsernames() view returns (string[])",
   "function balanceOf(address) view returns (uint256)",
@@ -22,9 +23,8 @@ export const TURING_ABI = [
   "function issueToken(string username, uint256 turings)",
   "function votingOn()",
   "function votingOff()",
-  "event VotingChanged(bool enabled)",
-  "event TuringsEmitted(string username, uint256 turings)",
-  "event Transfer(address indexed from, address indexed to, uint256 value)",
+  "event VotingChanged()",
+  "event VoteCast()",
   "error Forbidden()",
   "error Unauthorized(string detail)",
   "error InvalidTuringQuantity()",
@@ -65,7 +65,7 @@ export const configurationError =
 
 /** Codinome, endereço atual e saldo inteiro em Turings; não é saldo de ETH para gás. */
 export type Student = { name: string; address: string; balance: bigint };
-/** Uma leitura da cadeia usada em conjunto por ranking, permissões e estado da votação. */
+/** Estado compartilhado, iniciado por leitura completa e atualizado por leituras parciais. */
 export type Snapshot = {
   /** Alunos ordenados por saldo; exclui a professora e cadastros com endereço zero. */
   students: Student[];
@@ -75,7 +75,7 @@ export type Snapshot = {
   /** Endereço da professora, resolvido por users(teacherName). */
   teacher: string;
   votingEnabled: boolean;
-  /** Bloco ao qual todas as consultas desta leitura foram fixadas. */
+  /** Bloco mais recente aplicado; campos não afetados conservam seus valores anteriores. */
   block: number;
   /** Horário local em que a leitura terminou; não é o timestamp do bloco. */
   updatedAt: Date;
@@ -128,7 +128,7 @@ async function readValidUsernames(
 }
 
 /**
- * Consulta a fonte de verdade: saldos via balanceOf e votação via histórico de eventos.
+ * Carga completa: cadastro, saldos via balanceOf e estado atual via voting().
  * minimumBlock é o piso informado pelo evento/recibo, evitando retornar antes dele.
  * As consultas usam um mesmo blockTag para não misturar estados de blocos diferentes.
  */
@@ -149,16 +149,14 @@ export async function readSnapshot(
       "Não há contrato neste endereço e rede. Confira a configuração e o deploy.",
     );
   const contract = new Contract(address, TURING_ABI, provider);
-  // O mesmo bloco vale para os getters, os saldos e o limite do histórico VotingChanged.
+  // Uma carga completa usa o mesmo bloco para todos os getters e saldos.
   const overrides = { blockTag: block };
-  const [owner, teacherName, decimals, usernames, votingEvents] = await Promise.all([
+  const [owner, teacherName, decimals, usernames, votingEnabled] = await Promise.all([
     contract.owner(overrides) as Promise<string>,
     contract.teacher(overrides) as Promise<string>,
     contract.decimals(overrides) as Promise<bigint>,
     readValidUsernames(contract, block),
-    // voting é privado, sem getter: reconstruímos o estado desde o primeiro evento.
-    // Esta consulta exige que o RPC aceite o intervalo histórico solicitado.
-    contract.queryFilter(contract.filters.VotingChanged(), 0, block),
+    contract.voting(overrides) as Promise<boolean>,
   ]);
   if (decimals !== 0n)
     throw new Error(
@@ -195,11 +193,7 @@ export async function readSnapshot(
     teacherName,
     teacher,
     students: sortRanking(students),
-    // Sem eventos, vale o estado aberto do construtor atual. O último VotingChanged
-    // fornece o estado posterior; não se trata de uma previsão otimista do frontend.
-    votingEnabled:
-      votingEvents.length === 0 ||
-      Boolean(contract.interface.parseLog(votingEvents[votingEvents.length - 1])!.args.enabled),
+    votingEnabled,
     block,
     updatedAt: new Date(),
   };
