@@ -11,6 +11,7 @@ import {
 import {
   Contract,
   JsonRpcProvider,
+  WebSocketProvider,
   type ContractTransactionResponse,
   type Provider,
 } from "ethers";
@@ -20,14 +21,13 @@ import {
   configurationError,
   explainError,
   parseQuantity,
-  POLL_INTERVAL,
-  readSnapshot,
   sameAddress,
   TEACHER_NAME,
   TURING_ABI,
   type Action,
   type Snapshot,
 } from "~/lib/turing";
+import { synchronizeTuring } from "~/lib/turing-sync";
 
 type Transaction = {
   phase: "idle" | "signing" | "mining" | "success" | "error";
@@ -46,7 +46,7 @@ type TuringState = {
   readyToWrite: boolean;
   transaction: Transaction;
   busy: boolean;
-  lastVotingAction: "open" | "closed" | null;
+  realtime: boolean;
   refresh: () => Promise<void>;
   execute: (
     action: Action,
@@ -64,7 +64,10 @@ export function useTuring() {
 
 export function TuringProvider({ children }: PropsWithChildren) {
   const wallet = useEthereum();
-  const [rpc, setRpc] = useState<JsonRpcProvider | null>(null);
+  const [rpc, setRpc] = useState<JsonRpcProvider | WebSocketProvider | null>(null);
+  const [connectionVersion, setConnectionVersion] = useState(0);
+  const [connectionError, setConnectionError] = useState("");
+  const [realtime, setRealtime] = useState(false);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -74,80 +77,90 @@ export function TuringProvider({ children }: PropsWithChildren) {
     message: "",
   });
   const [busy, setBusy] = useState(false);
-  const [lastVotingAction, setLastVotingAction] = useState<
-    "open" | "closed" | null
-  >(null);
-  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const refreshRef = useRef<(minimumBlock?: number) => Promise<void>>(async () => {});
   const session = useRef(0);
   const inTransaction = useRef(false);
   const wrongNetwork =
     wallet.chainId !== null && wallet.chainId !== config.chainId;
 
   useEffect(() => {
-    if (!config.rpcUrl || configurationError) return;
-    const provider = new JsonRpcProvider(config.rpcUrl);
+    if (configurationError) return;
+    setConnectionError("");
+    setRealtime(false);
+    if (config.wsRpcUrl) {
+      const socket = new WebSocket(config.wsRpcUrl);
+      const provider = new WebSocketProvider(socket, undefined, {
+        cacheTimeout: -1,
+      });
+      const onOpen = () => setRealtime(true);
+      const onDisconnect = () => {
+        setRealtime(false);
+        setLoading(false);
+        setRefreshing(false);
+        setConnectionError(
+          "A conexão de eventos foi interrompida. Tente novamente para reconectar.",
+        );
+      };
+      socket.addEventListener("open", onOpen);
+      socket.addEventListener("close", onDisconnect);
+      socket.addEventListener("error", onDisconnect);
+      setRpc(provider);
+      return () => {
+        socket.removeEventListener("open", onOpen);
+        socket.removeEventListener("close", onDisconnect);
+        socket.removeEventListener("error", onDisconnect);
+        void provider.destroy();
+      };
+    }
+    if (!config.rpcUrl) return;
+    const provider = new JsonRpcProvider(config.rpcUrl, undefined, {
+      cacheTimeout: -1,
+    });
     setRpc(provider);
     return () => {
       provider.destroy();
     };
-  }, []);
+  }, [connectionVersion]);
 
   const reader: Provider | null =
     rpc ?? (wrongNetwork ? null : wallet.provider);
 
   useEffect(() => {
-    let active = true;
-    let running = false;
     setSnapshot(null);
     setError("");
-    setLastVotingAction(null);
     setLoading(!!reader && !configurationError);
     setRefreshing(false);
 
-    async function refresh() {
-      if (!reader || configurationError || running) return;
-      running = true;
-      if (active) setRefreshing(true);
-      try {
-        const next = await readSnapshot(
-          reader,
-          config.address,
-          config.chainId!,
-        );
-        if (active) {
+    if (!reader || configurationError) return;
+    const sync = synchronizeTuring(
+      reader,
+      config.address,
+      config.chainId!,
+      reader instanceof WebSocketProvider,
+      {
+        snapshot(next) {
           setSnapshot(next);
           setError("");
-        }
-      } catch (cause) {
-        if (active) setError(explainError(cause));
-      } finally {
-        running = false;
-        if (active) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
-    }
-    refreshRef.current = refresh;
-    void refresh();
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, POLL_INTERVAL);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+        },
+        error(cause) {
+          setError(explainError(cause));
+        },
+        refreshing(value) {
+          setRefreshing(value);
+          if (!value) setLoading(false);
+        },
+      },
+    );
+    refreshRef.current = sync.refresh;
     return () => {
-      active = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      sync.stop();
+      refreshRef.current = async () => {};
     };
   }, [reader]);
 
   useEffect(() => {
     ++session.current;
     setTransaction({ phase: "idle", message: "" });
-    setLastVotingAction(null);
   }, [wallet.address, wallet.chainId, wallet.provider]);
 
   const username = useMemo(() => {
@@ -166,12 +179,28 @@ export function TuringProvider({ children }: PropsWithChildren) {
     !!wallet.address &&
     !!wallet.provider &&
     !!snapshot &&
-    !error &&
-    !wrongNetwork &&
+    wallet.chainId === config.chainId &&
     !configurationError;
   const refresh = useCallback(async () => {
+    if (connectionError) {
+      setConnectionVersion((version) => version + 1);
+      return;
+    }
     await refreshRef.current();
-  }, []);
+  }, [connectionError]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const onOnline = () => void refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [refresh]);
 
   async function execute(action: Action, name?: string, amount?: string) {
     if (inTransaction.current) return false;
@@ -184,9 +213,13 @@ export function TuringProvider({ children }: PropsWithChildren) {
         );
       if (action !== "vote" && !isAdmin)
         throw new Error("Esta ação é exclusiva dos superusuários.");
-      if ((action === "vote" || action === "issueToken") && !username)
+      if (action === "vote" && !username)
         throw new Error(
-          "Esta carteira precisa estar registrada para votar ou emitir Turings, inclusive se for a proprietária.",
+          "Esta carteira precisa estar registrada para votar, inclusive se for a proprietária.",
+        );
+      if (action === "vote" && !snapshot!.votingEnabled)
+        throw new Error(
+          "A votação está encerrada. Aguarde a reabertura por um superusuário.",
         );
       let quantity: bigint | undefined;
       if (action === "vote" || action === "issueToken") {
@@ -239,9 +272,7 @@ export function TuringProvider({ children }: PropsWithChildren) {
           votingOff: "Encerramento da votação confirmado.",
         };
         setTransaction({ phase: "success", message: messages[action], hash });
-        if (action === "votingOn" || action === "votingOff")
-          setLastVotingAction(action === "votingOn" ? "open" : "closed");
-        await refresh();
+        if (!realtime) await refreshRef.current(receipt.blockNumber);
       }
       return currentSession === session.current;
     } catch (cause) {
@@ -260,7 +291,7 @@ export function TuringProvider({ children }: PropsWithChildren) {
         snapshot,
         loading,
         refreshing,
-        error,
+        error: connectionError || error,
         isAdmin,
         isRegistered: !!username,
         username,
@@ -268,7 +299,7 @@ export function TuringProvider({ children }: PropsWithChildren) {
         readyToWrite,
         transaction,
         busy,
-        lastVotingAction,
+        realtime,
         refresh,
         execute,
       }}

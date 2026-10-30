@@ -181,7 +181,7 @@ export function ParticipationNotice() {
     return (
       <div className="notice notice-warning">
         {isAdmin
-          ? "Você é proprietário, mas sua carteira não está registrada. Pode abrir e fechar a votação; para votar ou emitir Turings, o contrato também exige cadastro."
+          ? "Você é proprietário e pode emitir Turings e controlar a votação. Para votar, sua carteira precisa estar cadastrada."
           : "Esta carteira não está registrada na turma. Você pode acompanhar o ranking, mas precisa usar uma carteira cadastrada para votar."}
       </div>
     );
@@ -201,7 +201,9 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
   );
   const validName = students.some((s) => s.name === name) ? name : "";
   const disabled =
-    !readyToWrite || !isRegistered || (!vote && !isAdmin) || busy;
+    !readyToWrite ||
+    (vote ? !isRegistered || !snapshot?.votingEnabled : !isAdmin) ||
+    busy;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (await execute(mode, validName, quantity)) {
@@ -315,9 +317,13 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
           </fieldset>
         </form>
         <p className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">
-          {!readyToWrite || !isRegistered
-            ? "Conecte uma carteira cadastrada na rede do contrato."
-            : "Você confirmará esta transação na sua carteira."}
+          {vote && snapshot && !snapshot.votingEnabled
+            ? "A votação está encerrada. Aguarde a reabertura por um superusuário."
+            : !readyToWrite || (vote && !isRegistered)
+              ? vote
+                ? "Conecte uma carteira cadastrada na rede do contrato."
+                : "Conecte a carteira do proprietário ou da professora na rede do contrato."
+              : "Você confirmará esta transação na sua carteira."}
         </p>
         {vote && (
           <div className="mt-5 rounded-xl bg-muted/65 p-4 text-xs leading-relaxed text-muted-foreground">
@@ -334,7 +340,7 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
 }
 
 export function Ranking() {
-  const { snapshot, loading, refreshing, refresh, error } = useTuring();
+  const { snapshot, loading, refreshing, refresh, error, realtime } = useTuring();
   const { address, hasWallet } = useEthereum();
   const [search, setSearch] = useState("");
   let position = 0;
@@ -474,7 +480,9 @@ export function Ranking() {
                 />
                 {error
                   ? "Exibindo a última leitura válida"
-                  : "Atualização automática a cada 15 s"}
+                  : realtime
+                    ? "Atualização em tempo real por eventos"
+                    : "Atualização manual · configure um RPC WebSocket para receber eventos"}
               </span>
               <span>
                 Bloco {snapshot.block.toLocaleString("pt-BR")} ·{" "}
@@ -489,7 +497,7 @@ export function Ranking() {
 }
 
 export function VotingControls() {
-  const { execute, readyToWrite, busy, lastVotingAction } = useTuring();
+  const { execute, readyToWrite, busy, snapshot } = useTuring();
   return (
     <Card className="border-primary/15 bg-secondary/40">
       <CardContent className="flex flex-wrap items-center justify-between gap-6 p-6">
@@ -502,10 +510,14 @@ export function VotingControls() {
             Abra ou encerre o recebimento de votos da turma. A emissão de
             Turings é independente da votação.
           </p>
-          <p className="mt-3 text-xs text-muted-foreground">
-            {lastVotingAction
-              ? `Última ação confirmada nesta sessão: ${lastVotingAction === "open" ? "abrir" : "encerrar"} votação. Outras carteiras podem alterar esse estado.`
-              : "O contrato não disponibiliza uma consulta ao estado atual da votação."}
+          <p
+            role="status"
+            aria-live="polite"
+            className="mt-3 text-xs text-muted-foreground"
+          >
+            {snapshot
+              ? `Votação ${snapshot.votingEnabled ? "aberta" : "encerrada"}.`
+              : "Consultando o estado da votação…"}
           </p>
         </div>
         <div className="flex flex-wrap gap-3">

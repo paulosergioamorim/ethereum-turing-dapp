@@ -14,7 +14,6 @@ export const STUDENT_NAMES = Array.from(
   (_, i) => `nome${i + 1}`,
 );
 export const TEACHER_NAME = "roberta";
-export const POLL_INTERVAL = 15_000;
 export const TURING_ABI = [
   "function owner() view returns (address)",
   "function users(string) view returns (address)",
@@ -24,6 +23,9 @@ export const TURING_ABI = [
   "function issueToken(string username, uint256 turings)",
   "function votingOn()",
   "function votingOff()",
+  "event VotingChanged(bool enabled)",
+  "event TuringsEmitted(string username, uint256 turings)",
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
   "error Forbidden()",
   "error Unauthorized(string detail)",
   "error InvalidTuringQuantity()",
@@ -35,6 +37,10 @@ export const TURING_ABI = [
 const environment = import.meta.env ?? {};
 const rawAddress = environment.VITE_TURING_ADDRESS?.trim() ?? "";
 const rawChainId = environment.VITE_CHAIN_ID?.trim() ?? "";
+const rpcUrl = environment.VITE_RPC_URL?.trim() ?? "";
+const wsRpcUrl =
+  environment.VITE_WS_RPC_URL?.trim() ||
+  (/^wss?:\/\//i.test(rpcUrl) ? rpcUrl : "");
 export const config = {
   address:
     isAddress(rawAddress) && rawAddress !== ZeroAddress
@@ -46,18 +52,22 @@ export const config = {
       Number(rawChainId) > 0
       ? Number(rawChainId)
       : null,
-  rpcUrl: environment.VITE_RPC_URL?.trim() || "",
+  rpcUrl,
+  wsRpcUrl,
 };
 export const configurationError =
   !config.address || !config.chainId
     ? "Configure VITE_TURING_ADDRESS e VITE_CHAIN_ID em frontend/.env para acessar o contrato."
-    : "";
+    : wsRpcUrl && !/^wss?:\/\//i.test(wsRpcUrl)
+      ? "Configure VITE_WS_RPC_URL com um endereço ws:// ou wss://."
+      : "";
 
 export type Student = { name: string; address: string; balance: bigint };
 export type Snapshot = {
   students: Student[];
   owner: string;
   teacher: string;
+  votingEnabled: boolean;
   block: number;
   updatedAt: Date;
 };
@@ -95,25 +105,26 @@ export function parseQuantity(value: string, action: "vote" | "issueToken") {
   return quantity;
 }
 
-// Pin all calls to one block so a poll cannot mix balances from different blocks.
+// Pin all reads to one block, including the event that triggered the update.
 export async function readSnapshot(
   provider: Provider,
   address: string,
   chainId: number,
+  minimumBlock = 0,
 ): Promise<Snapshot> {
   const network = await provider.getNetwork();
   if (network.chainId !== BigInt(chainId))
     throw new Error(
       `Selecione a rede de ID ${chainId} para consultar este contrato.`,
     );
-  const block = await provider.getBlockNumber();
+  const block = Math.max(await provider.getBlockNumber(), minimumBlock);
   if ((await provider.getCode(address, block)) === "0x")
     throw new Error(
       "Não há contrato neste endereço e rede. Confira a configuração e o deploy.",
     );
   const contract = new Contract(address, TURING_ABI, provider);
   const overrides = { blockTag: block };
-  const [owner, teacher, decimals, accounts] = await Promise.all([
+  const [owner, teacher, decimals, accounts, votingEvents] = await Promise.all([
     contract.owner(overrides) as Promise<string>,
     contract.users(TEACHER_NAME, overrides) as Promise<string>,
     contract.decimals(overrides) as Promise<bigint>,
@@ -123,6 +134,7 @@ export async function readSnapshot(
         address: (await contract.users(name, overrides)) as string,
       })),
     ),
+    contract.queryFilter(contract.filters.VotingChanged(), 0, block),
   ]);
   if (decimals !== 0n)
     throw new Error(
@@ -145,6 +157,10 @@ export async function readSnapshot(
     owner,
     teacher,
     students: sortRanking(students),
+    // The constructor opens voting; later changes are recorded by this event.
+    votingEnabled:
+      votingEvents.length === 0 ||
+      Boolean(contract.interface.parseLog(votingEvents[votingEvents.length - 1])!.args.enabled),
     block,
     updatedAt: new Date(),
   };
