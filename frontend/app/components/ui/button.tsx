@@ -43,12 +43,16 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  autoComplete = "off",
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props &
+  VariantProps<typeof buttonVariants> & { autoComplete?: "on" | "off" }) {
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
+      // Firefox can restore disabled state before hydration on page reload.
+      {...{ autoComplete }}
       {...props}
     />
   );
