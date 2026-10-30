@@ -52,6 +52,7 @@ import {
   formatTurings,
   sameAddress,
   shortAddress,
+  type Student,
 } from "~/lib/turing";
 
 export function PageHeading({ admin = false }: { admin?: boolean }) {
@@ -508,43 +509,8 @@ export function Ranking() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.map((s) => (
-                    <TableRow
-                      key={s.name}
-                      className={
-                        sameAddress(s.address, address) ? "bg-secondary/60" : ""
-                      }
-                    >
-                      <TableCell className="pl-5">
-                        <span
-                          className={`rank-position ${s.position <= 3 && s.balance > 0n ? `rank-${s.position}` : ""}`}
-                        >
-                          {String(s.position).padStart(2, "0")}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-medium">{s.name}</span>
-                        {sameAddress(s.address, address) && (
-                          <Badge variant="secondary" className="ml-2">
-                            Você
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell
-                        className="hidden font-mono text-xs text-muted-foreground md:table-cell"
-                        title={s.address}
-                      >
-                        {shortAddress(s.address)}
-                      </TableCell>
-                      <TableCell className="pr-5 text-right">
-                        <span className="font-semibold tabular-nums">
-                          {formatTurings(s.balance)}
-                        </span>
-                        <span className="ml-1.5 text-[10px] text-muted-foreground">
-                          TURING
-                        </span>
-                      </TableCell>
-                    </TableRow>
+                  {filtered.map((student) => (
+                    <RankingRow key={student.name} student={student} address={address} />
                   ))}
                 </TableBody>
               </Table>
@@ -664,5 +630,49 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
         </Link>
       </CardContent>
     </Card>
+  );
+}
+
+function RankingRow({ student: s, address }: {
+  student: Student & { position: number }; address: string;
+}) {
+  const isCurrentAccount = sameAddress(s.address, address);
+  return (
+                    <TableRow
+                      key={s.name}
+                      className={
+                        isCurrentAccount ? "bg-secondary/60" : ""
+                      }
+                    >
+                      <TableCell className="pl-5">
+                        <span
+                          className={`rank-position ${s.position <= 3 && s.balance > 0n ? `rank-${s.position}` : ""}`}
+                        >
+                          {String(s.position).padStart(2, "0")}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <span className="font-medium">{s.name}</span>
+                        {isCurrentAccount && (
+                          <Badge variant="secondary" className="ml-2">
+                            Você
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell
+                        className="hidden font-mono text-xs text-muted-foreground md:table-cell"
+                        title={s.address}
+                      >
+                        {shortAddress(s.address)}
+                      </TableCell>
+                      <TableCell className="pr-5 text-right">
+                        <span className="font-semibold tabular-nums">
+                          {formatTurings(s.balance)}
+                        </span>
+                        <span className="ml-1.5 text-[10px] text-muted-foreground">
+                          TURING
+                        </span>
+                      </TableCell>
+                    </TableRow>
   );
 }

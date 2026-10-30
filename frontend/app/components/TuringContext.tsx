@@ -22,12 +22,12 @@ import {
   config,
   configurationError,
   explainError,
-  parseQuantity,
   sameAddress,
   TURING_ABI,
   type Action,
   type Snapshot,
 } from "~/lib/turing";
+import { validateTuringAction } from "~/lib/turing-action";
 import { synchronizeTuring } from "~/lib/turing-sync";
 
 type Transaction = {
@@ -276,29 +276,12 @@ export function TuringProvider({ children }: PropsWithChildren) {
     // O mesmo id atualiza loading -> sucesso/erro, sem empilhar um toast por etapa.
     let toastId: string | number | undefined;
     try {
-      // Validação local melhora o feedback; a execução no contrato ainda pode recusar.
-      if (!readyToWrite || !wallet.provider)
-        throw new Error(
-          "Conecte sua carteira na rede configurada e aguarde a leitura do contrato.",
-        );
-      if (action !== "vote" && !isAdmin)
-        throw new Error("Esta ação é exclusiva dos superusuários.");
-      if (action === "vote" && !username)
-        throw new Error(
-          "Esta carteira precisa estar registrada para votar, inclusive se for a proprietária.",
-        );
-      if (action === "vote" && !snapshot!.votingEnabled)
-        throw new Error(
-          "A votação está encerrada. Aguarde a reabertura por um superusuário.",
-        );
-      let quantity: bigint | undefined;
-      if (action === "vote" || action === "issueToken") {
-        const student = snapshot!.students.find((s) => s.name === name);
-        if (!student) throw new Error("Selecione um codinome de aluno válido.");
-        if (action === "vote" && sameAddress(wallet.address, student.address))
-          throw new Error("Não é permitido votar em si mesmo.");
-        quantity = parseQuantity(amount ?? "", action);
-      }
+      const quantity = validateTuringAction({
+        action, name, amount, readyToWrite, hasProvider: !!wallet.provider,
+        isAdmin, username, snapshot, address: wallet.address,
+      });
+      // Mantém a garantia de provider para as chamadas abaixo.
+      if (!wallet.provider) throw new Error("Carteira indisponível.");
       inTransaction.current = true;
       setBusy(true);
       setTransaction({

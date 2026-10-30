@@ -1,9 +1,11 @@
 /** Assinaturas de logs e fila de leituras. Não depende de React nem usa polling. */
 import {
   Contract,
-  type DebugEventJsonRpcApiProvider,
   type EventFilter,
   type Log,
+  type JsonRpcPayload,
+  type JsonRpcResult,
+  type JsonRpcError,
   type Provider,
 } from "ethers";
 import {
@@ -14,6 +16,12 @@ import {
   type Action,
   type Snapshot,
 } from "./turing";
+
+// O ethers não reexporta DebugEventJsonRpcApiProvider na API pública.
+type RpcDebugEvent =
+  | { action: "sendRpcPayload"; payload: JsonRpcPayload | JsonRpcPayload[] }
+  | { action: "receiveRpcResult"; result: (JsonRpcResult | JsonRpcError)[] }
+  | { action: "receiveRpcError"; error: Error };
 
 type Update = "all" | "voting" | "balances";
 
@@ -71,26 +79,30 @@ export function synchronizeTuring(
   // provider.on() termina antes da confirmação de eth_subscribe pelo nó.
   // O evento técnico "debug" do ethers permite correlacionar pedido e resposta;
   // não representa um evento Solidity e não imprime dados no console.
-  const onDebug = (event: DebugEventJsonRpcApiProvider) => {
+  function trackSubscriptionRequests(payloads: JsonRpcPayload[]) {
+    for (const payload of payloads) {
+      if (payload.method !== "eth_subscribe" || !Array.isArray(payload.params))
+        continue;
+      const [kind, eventFilter] = payload.params;
+      // O ethers pode normalizar um único endereço para um array no filtro RPC.
+      const addresses = Array.isArray(eventFilter?.address)
+        ? eventFilter.address as unknown[]
+        : [eventFilter?.address];
+      if (kind === "logs" && addresses.some((candidate) =>
+        typeof candidate === "string" && sameAddress(candidate, address),
+      )) {
+        subscriptionRequests.add(payload.id);
+      }
+    }
+  }
+
+  const onDebug = (event: RpcDebugEvent) => {
     if (!active) return;
     if (event.action === "sendRpcPayload") {
       const payloads = Array.isArray(event.payload)
         ? event.payload
         : [event.payload];
-      for (const payload of payloads) {
-        if (payload.method !== "eth_subscribe" || !Array.isArray(payload.params))
-          continue;
-        const [kind, eventFilter] = payload.params;
-        // O ethers pode normalizar um único endereço para um array no filtro RPC.
-        const addresses = Array.isArray(eventFilter?.address)
-          ? eventFilter.address as unknown[]
-          : [eventFilter?.address];
-        if (kind === "logs" && addresses.some((candidate) =>
-          typeof candidate === "string" && sameAddress(candidate, address),
-        )) {
-          subscriptionRequests.add(payload.id);
-        }
-      }
+      trackSubscriptionRequests(payloads);
     } else if (event.action === "receiveRpcResult") {
       for (const response of event.result) {
         if (!subscriptionRequests.delete(response.id)) continue;
@@ -151,24 +163,9 @@ export function synchronizeTuring(
               const readVoting = updates.has("voting") && votingBlock < blockTag;
               const readBalances = updates.has("balances") && balancesBlock < blockTag;
               if (!readVoting && !readBalances) continue;
-              const [votingEnabled, students] = await Promise.all([
-                readVoting
-                  ? contract.voting({ blockTag }) as Promise<boolean>
-                  : current.votingEnabled,
-                readBalances
-                  ? Promise.all(current.students.map(async (student) => ({
-                      ...student,
-                      balance: await contract.balanceOf(student.address, { blockTag }) as bigint,
-                    })))
-                  : current.students,
-              ]);
-              current = {
-                ...current,
-                votingEnabled,
-                students: readBalances ? sortRanking(students) : students,
-                block: blockTag,
-                updatedAt: new Date(),
-              };
+              current = await readPartialSnapshot(
+                contract, current, blockTag, readVoting, readBalances,
+              );
               if (readVoting) votingBlock = blockTag;
               if (readBalances) balancesBlock = blockTag;
             }
@@ -257,5 +254,29 @@ export function synchronizeTuring(
       subscriptionRequests.clear();
       if (subscribe) void unsubscribe();
     },
+  };
+}
+
+async function readPartialSnapshot(
+  contract: Contract, current: Snapshot, blockTag: number,
+  readVoting: boolean, readBalances: boolean,
+): Promise<Snapshot> {
+  const [votingEnabled, students] = await Promise.all([
+    readVoting
+      ? contract.voting({ blockTag }) as Promise<boolean>
+      : current.votingEnabled,
+    readBalances
+      ? Promise.all(current.students.map(async (student) => ({
+          ...student,
+          balance: await contract.balanceOf(student.address, { blockTag }) as bigint,
+        })))
+      : current.students,
+  ]);
+  return {
+    ...current,
+    votingEnabled,
+    students: readBalances ? sortRanking(students) : students,
+    block: blockTag,
+    updatedAt: new Date(),
   };
 }
