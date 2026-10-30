@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Author: Paulo S. A. Mônico
 pragma solidity ^0.8.28;
 
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
@@ -8,6 +9,7 @@ contract Turing is ERC20 {
     using Strings for string;
 
     address public immutable owner;
+    string[] public validUsernames;
     mapping(string => address) public users;
     mapping(address => uint256) private votingCounter;
     mapping(address => string) private addresses;
@@ -28,11 +30,12 @@ contract Turing is ERC20 {
     }
 
     function setUser(string memory username, address addr) private {
+        validUsernames.push(username);
         users[username] = addr;
         addresses[addr] = username;
     }
 
-    constructor() ERC20("Turing PS", "TPS") {
+    constructor() ERC20("Turing", "TURING") {
         setUser("roberta", 0x502542668aF09fa7aea52174b9965A7799343Df7);
         setUser("nome1", 0x70997970C51812dc3A010C7d01b50e0d17dc79C8);
         setUser("nome2", 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC);
@@ -81,9 +84,9 @@ contract Turing is ERC20 {
     function updateUser(
         string calldata username,
         address addr
-    ) public adminGuard {
-        users[username] = addr;
+    ) public adminGuard usernameGuard(username) {
         delete addresses[users[username]];
+        users[username] = addr;
         addresses[addr] = username;
     }
 
