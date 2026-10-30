@@ -121,3 +121,22 @@ it("preserva quantidade de emissão após erro e restaura após sucesso", async 
   await act(async () => fireEvent.submit(container.querySelector("form")!));
   expect(amount.value).toBe("1");
 });
+it.each(["vote", "issueToken"] as const)(
+  "ordena alunos pelo nome em %s sem alterar o ranking",
+  (mode) => {
+    const students = [
+      { name: "aluno10", address: "0xa", balance: 10n },
+      { name: "aluno2", address: "0xc", balance: 5n },
+      { name: "aluno1", address: "0xd", balance: 1n },
+    ];
+    state.value.snapshot.students = students;
+    render(<TuringForm mode={mode} />);
+    expect(
+      Array.from(screen.getByLabelText<HTMLSelectElement>("Aluno").options).map(
+        (option) => option.value,
+      ),
+    ).toEqual(["", "aluno1", "aluno2", "aluno10"]);
+    expect(state.value.snapshot.students).toBe(students);
+    expect(students[0].name).toBe("aluno10");
+  },
+);

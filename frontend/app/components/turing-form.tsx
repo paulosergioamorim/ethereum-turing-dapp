@@ -1,3 +1,4 @@
+import { sortByName } from "~/lib/natural-order";
 /** Componentes das duas páginas. Consomem contextos, sem abrir assinaturas próprias. */
 import { ArrowRight, Coins, HandCoins, LoaderCircle, Vote } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
@@ -42,8 +43,10 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
   const [quantity, setQuantity] = useState("1");
   const vote = mode === "vote";
   // A professora já foi excluída em readSnapshot; para voto, exclui também o próprio aluno.
-  const students = (snapshot?.students ?? []).filter(
-    (s) => !vote || !sameAddress(s.address, address),
+  const students = sortByName(
+    (snapshot?.students ?? []).filter(
+      (s) => !vote || !sameAddress(s.address, address),
+    ),
   );
   // O Select usa o codinome como valor, conforme os argumentos de vote/issueToken.
   // A origem dos itens é o snapshot carregado de validUsernames no contrato.
