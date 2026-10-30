@@ -266,7 +266,7 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
           >
             <div className="space-y-2">
               <Label id={`${id}-student-label`} htmlFor={`${id}-student`}>
-                Codinome do aluno
+                Usuário do aluno
               </Label>
               <Select<string>
                 name="username"
@@ -459,12 +459,12 @@ export function Ranking() {
         </div>
         <div className="relative">
           <Label htmlFor="ranking-search" className="sr-only">
-            Buscar codinome no ranking
+            Buscar usuário no ranking
           </Label>
           <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
           <Input
             id="ranking-search"
-            placeholder="Buscar codinome…"
+            placeholder="Buscar usuário..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="h-10 pl-9"
