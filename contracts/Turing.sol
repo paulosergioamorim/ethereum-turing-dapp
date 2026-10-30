@@ -9,7 +9,7 @@ contract Turing is ERC20 {
     using Strings for string;
 
     address public immutable owner;
-    string[] public validUsernames;
+    string[] private _validUsernames;
     mapping(string => address) public users;
     mapping(address => uint256) private votingCounter;
     mapping(address => string) private addresses;
@@ -25,12 +25,16 @@ contract Turing is ERC20 {
     event VotingChanged(bool enabled);
     event TuringsEmitted(string username, uint256 turings);
 
+    function validUsernames() public view returns (string[] memory) {
+        return _validUsernames;
+    }
+
     function decimals() public view virtual override returns (uint8) {
         return 0;
     }
 
     function setUser(string memory username, address addr) private {
-        validUsernames.push(username);
+        _validUsernames.push(username);
         users[username] = addr;
         addresses[addr] = username;
     }
