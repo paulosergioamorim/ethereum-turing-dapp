@@ -9,6 +9,7 @@ contract Turing is ERC20 {
     using Strings for string;
 
     address public immutable owner;
+    string public teacher;
     string[] private _validUsernames;
     mapping(string => address) public users;
     mapping(address => uint256) private votingCounter;
@@ -40,7 +41,8 @@ contract Turing is ERC20 {
     }
 
     constructor() ERC20("Turing", "TURING") {
-        setUser("roberta", 0x502542668aF09fa7aea52174b9965A7799343Df7);
+        teacher = "roberta";
+        setUser(teacher, 0x502542668aF09fa7aea52174b9965A7799343Df7);
         setUser("nome1", 0x70997970C51812dc3A010C7d01b50e0d17dc79C8);
         setUser("nome2", 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC);
         setUser("nome3", 0x90F79bf6EB2c4f870365E785982E1f101E93b906);

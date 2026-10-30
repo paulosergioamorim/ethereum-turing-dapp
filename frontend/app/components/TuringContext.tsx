@@ -24,7 +24,6 @@ import {
   explainError,
   parseQuantity,
   sameAddress,
-  TEACHER_NAME,
   TURING_ABI,
   type Action,
   type Snapshot,
@@ -226,7 +225,7 @@ export function TuringProvider({ children }: PropsWithChildren) {
   // Estes valores controlam a UI; os guards Solidity são a autorização efetiva.
   const username = useMemo(() => {
     if (!snapshot || !wallet.address) return "";
-    if (sameAddress(wallet.address, snapshot.teacher)) return TEACHER_NAME;
+    if (sameAddress(wallet.address, snapshot.teacher)) return snapshot.teacherName;
     return (
       snapshot.students.find((s) => sameAddress(s.address, wallet.address))
         ?.name ?? ""

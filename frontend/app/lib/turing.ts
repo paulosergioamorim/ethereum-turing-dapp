@@ -9,12 +9,11 @@ import {
   type Provider,
 } from "ethers";
 
-// Chave reservada pelo adminGuard do contrato; a lista de alunos vem de validUsernames.
-export const TEACHER_NAME = "roberta";
 // ABI mínima: getters, ações, eventos e erros consumidos pelo frontend.
 // Deve corresponder à versão implantada, especialmente às assinaturas dos eventos.
 export const TURING_ABI = [
   "function owner() view returns (address)",
+  "function teacher() view returns (string)",
   "function users(string) view returns (address)",
   "function validUsernames() view returns (string[])",
   "function balanceOf(address) view returns (uint256)",
@@ -71,6 +70,9 @@ export type Snapshot = {
   /** Alunos ordenados por saldo; exclui a professora e cadastros com endereço zero. */
   students: Student[];
   owner: string;
+  /** Codinome da professora, retornado pelo getter teacher() do contrato. */
+  teacherName: string;
+  /** Endereço da professora, resolvido por users(teacherName). */
   teacher: string;
   votingEnabled: boolean;
   /** Bloco ao qual todas as consultas desta leitura foram fixadas. */
@@ -149,9 +151,9 @@ export async function readSnapshot(
   const contract = new Contract(address, TURING_ABI, provider);
   // O mesmo bloco vale para os getters, os saldos e o limite do histórico VotingChanged.
   const overrides = { blockTag: block };
-  const [owner, teacher, decimals, usernames, votingEvents] = await Promise.all([
+  const [owner, teacherName, decimals, usernames, votingEvents] = await Promise.all([
     contract.owner(overrides) as Promise<string>,
-    contract.users(TEACHER_NAME, overrides) as Promise<string>,
+    contract.teacher(overrides) as Promise<string>,
     contract.decimals(overrides) as Promise<bigint>,
     readValidUsernames(contract, block),
     // voting é privado, sem getter: reconstruímos o estado desde o primeiro evento.
@@ -164,14 +166,17 @@ export async function readSnapshot(
     );
   // Os codinomes são descobertos na cadeia; users fornece seus endereços atuais.
   // A professora mantém suas permissões, mas não participa dos seletores nem do ranking.
-  const accounts = await Promise.all(
-    usernames
-      .filter((name) => name !== TEACHER_NAME)
-      .map(async (name) => ({
-        name,
-        address: (await contract.users(name, overrides)) as string,
-      })),
-  );
+  const [teacher, accounts] = await Promise.all([
+    contract.users(teacherName, overrides) as Promise<string>,
+    Promise.all(
+      usernames
+        .filter((name) => name !== teacherName)
+        .map(async (name) => ({
+          name,
+          address: (await contract.users(name, overrides)) as string,
+        })),
+    ),
+  ]);
   const students = await Promise.all(
     accounts
       .filter(
@@ -187,6 +192,7 @@ export async function readSnapshot(
   );
   return {
     owner,
+    teacherName,
     teacher,
     students: sortRanking(students),
     // Sem eventos, vale o estado aberto do construtor atual. O último VotingChanged

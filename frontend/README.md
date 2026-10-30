@@ -3,7 +3,7 @@
 Duas páginas em React, React Router, TypeScript, Tailwind CSS e shadcn/ui, conectadas ao contrato `contracts/Turing.sol` com ethers v6.
 
 - `/`: votação para usuários registrados e ranking dos alunos.
-- `/admin`: votação, emissão de Turings e abertura/encerramento da votação. Acesso pela carteira retornada por `owner()` ou por `users("roberta")`.
+- `/admin`: votação, emissão de Turings e abertura/encerramento da votação. A interface reconhece a carteira retornada por `owner()` ou pelo endereço associado ao codinome retornado por `teacher()`.
 
 ## Executar
 
@@ -23,6 +23,8 @@ VITE_WS_RPC_URL=ws://127.0.0.1:8545
 ```
 
 Substitua o endereço de exemplo por um endereço Ethereum válido. O ID `31337` e o RPC acima são exemplos para uma blockchain Hardhat local. Para outra rede, utilize os dados do seu deploy.
+
+O endereço deve apontar para um deploy que exponha `teacher() view returns (string)` e `validUsernames() view returns (string[])`, conforme a ABI do frontend.
 
 `VITE_WS_RPC_URL` conecta as leituras e assinaturas de eventos por WebSocket, inclusive sem carteira instalada. O endpoint deve aceitar `eth_subscribe`. `VITE_RPC_URL` também aceita um endereço `ws://` ou `wss://`; quando ambos são informados, `VITE_WS_RPC_URL` tem prioridade.
 
@@ -115,6 +117,7 @@ O `localStorage` guarda somente o endereço público escolhido. Esse valor não 
 | --- | --- |
 | `rpc` / `reader` | Provider público configurado / provider efetivamente escolhido para ler. A preferência é WS, HTTP e, na ausência de RPC, a carteira na rede correta. |
 | `snapshot` | Última leitura completa e válida, compartilhada entre os componentes. `null` não significa saldo zero nem votação encerrada. |
+| `snapshot.teacherName` / `snapshot.teacher` | Codinome da professora retornado por `teacher()` / endereço consultado em `users(teacherName)`. Nome e endereço vêm da blockchain, no mesmo bloco da leitura. |
 | `snapshot.block` / `updatedAt` | Bloco consultado / horário local em que a leitura terminou. |
 | `loading` / `refreshing` | Carga inicial / consulta em andamento, inclusive depois da carga inicial. |
 | `realtime` | A assinatura de logs foi confirmada pelo nó. |
@@ -179,23 +182,13 @@ Se a carteira mudar durante a espera, a transação já enviada não é cancelad
 - A ordenação é por saldo decrescente; empates recebem a mesma posição e são ordenados pelo codinome. O ranking e os totais consideram somente alunos.
 - Os codinomes são consultados pela função explícita `validUsernames()`, que retorna `string[]` em uma única chamada no mesmo bloco usado para os demais dados. `readValidUsernames` remove duplicatas, sem enumerar índices nem depender de uma falha para descobrir o fim da lista. Um array vazio é aceito; falhas de consulta são propagadas para os avisos. Os endereços são obtidos de `users(username)`, inclusive após `updateUser`. Não há lista fixa de alunos no frontend.
 - Voto e emissão usam o mesmo Select customizado shadcn/Base UI das contas da carteira, com navegação por teclado, indicação do item selecionado e exibição do codinome/endereço. A escolha é revalidada quando a conta ou a lista de alunos muda.
-- A professora é excluída de ambos os seletores. O formulário de voto também exclui a carteira do próprio aluno.
+- O codinome da professora vem de `teacher()` e seu endereço de `users(teacherName)`. Esses dados identificam sua conta na carteira, nas permissões da interface e na exclusão dos formulários/ranking, sem nome fixo no frontend. O formulário de voto também exclui a carteira do próprio aluno.
 - No voto, dois botões permitem escolher **1 TURING** ou **2 TURING**, com destaque e indicação acessível da opção selecionada; 1 é o padrão. A escolha da quantidade não envia a transação: o usuário ainda usa “Confirmar voto”. Na emissão, o campo de quantidade livre aceita inteiros positivos até o limite de `uint256`. O contrato tem `decimals() = 0`, portanto não se aplica `parseEther`.
 - O badge da carteira contém um Select com todas as contas retornadas por `eth_accounts`. A seleção define o endereço ativo do app e o signer das transações; o cadastro, o saldo e as permissões acompanham essa escolha. A escolha é preservada ao recarregar enquanto a conta continuar autorizada pelo provider. Use “Reconectar” para solicitar acesso a mais contas na carteira.
 - A troca de conta ou rede atualiza o cadastro e as permissões. Se o provider retirar a autorização da conta selecionada, o app passa para a primeira conta ainda disponível. Transações exibem solicitação de assinatura, espera de confirmação, hash e resultado; operações simultâneas ficam bloqueadas.
 - Votos, emissões e abertura/encerramento da votação usam um único toast do Sonner por transação, no canto inferior direito, atualizado da assinatura até a confirmação na rede. Recusas da carteira, erros de validação e erros do contrato aparecem em toasts de erro. Os avisos dessas ações não são repetidos no topo da página; configuração, conexão e rede incorreta continuam com avisos persistentes. O estado atual da votação permanece visível no painel administrativo.
 - Votos duplicados são tratados a partir da recusa do contrato, pois esse dado é privado e não possui getter. O formulário de voto é desabilitado quando a votação está encerrada; emissões continuam disponíveis para superusuários.
 - Os controles administrativos de abertura e encerramento dependem da carteira, da rede, das permissões carregadas e de não haver uma transação em andamento. Uma falha de atualização ou o último estado exibido não bloqueiam esses controles. Após cada transação do app, uma leitura consulta pelo menos o bloco confirmado no recibo, inclusive com WebSocket ativo, para que a tela não dependa exclusivamente da entrega do evento.
-
-## Particularidades do contrato atual
-
-O deploy configurado precisa conter a função `validUsernames() view returns (string[])`, que retorna o array inteiro sem parâmetros: alterar apenas o arquivo Solidity não modifica um contrato já implantado. O antigo getter por índice de um array público possui uma assinatura diferente e não é usado como fallback. O único codinome reservado no frontend é `TEACHER_NAME = "roberta"`, correspondente à regra de administração do próprio contrato, para identificar a professora e excluí-la dos destinatários.
-
-`voting` é privado e não possui getter. A interface recupera o último `VotingChanged` até o bloco consultado e acompanha os novos eventos. Sem eventos anteriores, considera o estado aberto definido pelo construtor. O endpoint deve permitir consultar o histórico de eventos do contrato.
-
-`issueToken`, `votingOn` e `votingOff` usam `adminGuard`: somente o proprietário e a professora podem executá-los.
-
-Ser proprietário não implica estar registrado. Uma carteira proprietária sem codinome pode emitir Turings e abrir e encerrar a votação; para votar, precisa estar cadastrada. O cadastro é feito previamente no contrato, fora destas duas páginas. `updateUser` não emite eventos; alterações isoladas no cadastro aparecem na próxima atualização manual ou em outro evento observado.
 
 ## Comandos de verificação
 

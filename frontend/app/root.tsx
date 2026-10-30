@@ -38,7 +38,6 @@ import {
   configurationError,
   sameAddress,
   shortAddress,
-  TEACHER_NAME,
 } from "~/lib/turing";
 
 export const links: Route.LinksFunction = () => [
@@ -55,8 +54,8 @@ function Navbar() {
     const student = snapshot?.students.find((user) =>
       sameAddress(user.address, account),
     );
-    const name = sameAddress(account, snapshot?.teacher ?? "")
-      ? TEACHER_NAME
+    const name = snapshot && sameAddress(account, snapshot.teacher)
+      ? snapshot.teacherName
       : student?.name ??
       (sameAddress(account, snapshot?.owner ?? "") ? "Proprietário" : "Carteira");
     return { value: account, name, label: `${name} · ${shortAddress(account)}` };
