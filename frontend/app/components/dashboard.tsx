@@ -192,7 +192,9 @@ export function VotingControls() {
         <div className="flex flex-wrap gap-3">
           <Button
             className="h-10 px-4"
-            disabled={!readyToWrite || busy}
+            disabled={
+              !readyToWrite || busy || snapshot?.votingEnabled !== false
+            }
             onClick={() => void execute("votingOn")}
           >
             <Vote />
@@ -201,7 +203,7 @@ export function VotingControls() {
           <Button
             variant="outline"
             className="h-10 px-4"
-            disabled={!readyToWrite || busy}
+            disabled={!readyToWrite || busy || snapshot?.votingEnabled !== true}
             onClick={() => void execute("votingOff")}
           >
             <LockKeyhole />
