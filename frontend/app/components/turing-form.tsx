@@ -125,7 +125,7 @@ function FormHeading({ vote }: { vote: boolean }) {
         </CardTitle>
         <CardDescription className="mt-2 leading-relaxed">
           {vote
-            ? "Escolha um colega e reconheça sua contribuição."
+            ? "Escolha um colega e vote na proposta de projeto dele."
             : "Adicione Turings ao saldo de um aluno da turma."}
         </CardDescription>
       </div>
@@ -201,7 +201,7 @@ function StudentField({
       </Select>
       <p id={`${id}-student-help`} className="text-xs text-muted-foreground">
         {vote
-          ? "Você e a professora não aparecem nesta lista."
+          ? "Selecione o autor da proposta de projeto. Você e a professora não aparecem nesta lista."
           : "Apenas alunos. A professora não aparece nesta lista."}
       </p>
     </div>
@@ -300,8 +300,8 @@ function FormFeedback({
           <p className="mb-1 font-medium text-foreground">
             Um voto faz a diferença.
           </p>
-          Você pode votar uma vez em cada colega. A cada 10 votos, o contrato
-          concede 1 Turing de bônus a você.
+          Você pode votar uma vez na proposta de projeto de cada colega. A cada
+          10 votos, o contrato concede 1 Turing de bônus a você.
         </div>
       )}
     </>

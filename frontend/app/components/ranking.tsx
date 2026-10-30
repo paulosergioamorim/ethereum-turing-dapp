@@ -98,7 +98,8 @@ function RankingHeader({
             Ranking da turma
           </CardTitle>
           <CardDescription className="mt-2">
-            Contribuições reconhecidas, Turing por Turing.
+            Acompanhe os Turings recebidos pelos alunos por suas propostas de
+            projetos.
           </CardDescription>
         </div>
         <Button

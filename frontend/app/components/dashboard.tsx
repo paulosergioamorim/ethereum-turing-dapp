@@ -24,7 +24,7 @@ export function PageHeading({ admin = false }: { admin?: boolean }) {
       <div>
         <p className="eyebrow mb-4 flex items-center gap-2">
           <span className="size-1.5 rounded-full bg-primary" />
-          {admin ? "ÁREA DE GESTÃO" : "CADA CONTRIBUIÇÃO CONTA"}
+          {admin ? "ÁREA DE GESTÃO" : "PROJETOS DA TURMA"}
         </p>
         <h1 className="max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-[2.75rem]">
           {admin ? (
@@ -35,7 +35,7 @@ export function PageHeading({ admin = false }: { admin?: boolean }) {
             </>
           ) : (
             <>
-              Boas ideias merecem
+              Bons projetos merecem
               <br />
               um pouco de <span className="text-primary">Turing.</span>
             </>
@@ -44,7 +44,7 @@ export function PageHeading({ admin = false }: { admin?: boolean }) {
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
           {admin
             ? "Emita Turings, gerencie a votação e acompanhe os resultados da turma em um só lugar."
-            : "Reconheça as contribuições dos seus colegas, distribua Turings e acompanhe o ranking da turma."}
+            : "Vote nas propostas de projetos dos seus colegas com Turings e acompanhe o ranking da turma."}
         </p>
       </div>
       {admin ? (
@@ -80,7 +80,7 @@ export function Stats() {
       value: snapshot
         ? snapshot.students.length.toString().padStart(2, "0")
         : "—",
-      detail: "Uma turma, muitas contribuições",
+      detail: "Uma turma, muitos projetos",
       icon: Users,
     },
     {
@@ -138,7 +138,7 @@ export function ParticipationNotice() {
         <p className="flex items-center gap-2">
           <Wallet className="size-4 shrink-0" />
           {hasWallet
-            ? "Conecte sua carteira para distribuir Turings."
+            ? "Conecte sua carteira para votar nos projetos."
             : "Use uma carteira Ethereum, como a MetaMask, para participar."}
         </p>
         <Button

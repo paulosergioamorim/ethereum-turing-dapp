@@ -9,11 +9,11 @@ import {
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "Turing · Votação e ranking" },
+    { title: "Turing · Votação de projetos" },
     {
       name: "description",
       content:
-        "Reconheça as contribuições da turma com Turings e acompanhe o ranking.",
+        "Vote nas propostas de projetos dos alunos com Turings e acompanhe o ranking da turma.",
     },
   ];
 }
