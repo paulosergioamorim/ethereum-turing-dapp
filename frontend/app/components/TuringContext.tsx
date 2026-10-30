@@ -1,43 +1,27 @@
-/** Estado compartilhado do contrato; coordena leituras, eventos, permissões e transações. */
+/** Coordena os hooks de transporte, leitura e transação. */
 import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useRef,
-  useState,
   type PropsWithChildren,
 } from "react";
+import { useConnectionRecovery } from "~/hooks/useConnectionRecovery";
+import { useRpcTransport } from "~/hooks/useRpcTransport";
+import { useTuringSnapshot } from "~/hooks/useTuringSnapshot";
 import {
-  Contract,
-  JsonRpcProvider,
-  WebSocketProvider,
-  type ContractTransactionResponse,
-  type Provider,
-} from "ethers";
-import { toast } from "sonner";
-import { useEthereum } from "~/components/EthereumContext";
+  useTuringTransaction,
+  type Transaction,
+} from "~/hooks/useTuringTransaction";
 import {
   config,
   configurationError,
-  explainError,
   sameAddress,
-  TURING_ABI,
   type Action,
   type Snapshot,
 } from "~/lib/turing";
-import { validateTuringAction } from "~/lib/turing-action";
-import { synchronizeTuring } from "~/lib/turing-sync";
+import { useEthereum } from "./EthereumContext";
 
-type Transaction = {
-  /** Ação solicitada; null representa a sessão sem transação selecionada. */
-  action: Action | null;
-  /** Ciclo local da última operação; não constitui um histórico de transações. */
-  phase: "idle" | "signing" | "mining" | "success" | "error";
-  message: string;
-  hash?: string;
-};
 type TuringState = {
   /** Última leitura válida; null significa que ainda não há dados do contrato. */
   snapshot: Snapshot | null;
@@ -72,159 +56,19 @@ export function useTuring() {
 
 export function TuringProvider({ children }: PropsWithChildren) {
   const wallet = useEthereum();
-  // rpc é o provider público de leitura, independente do provider de assinatura da carteira.
-  const [rpc, setRpc] = useState<JsonRpcProvider | WebSocketProvider | null>(null);
-  // Incrementar connectionVersion recria o transporte após falha; não é um timer de polling.
-  const [connectionVersion, setConnectionVersion] = useState(0);
-  // connectionError é falha no transporte/assinatura; error é falha de leitura do contrato.
-  // Separá-los impede que uma leitura bem-sucedida esconda uma assinatura interrompida.
-  const [connectionError, setConnectionError] = useState("");
-  const [realtime, setRealtime] = useState(false);
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
-  const [transaction, setTransaction] = useState<Transaction>({
-    action: null,
-    phase: "idle",
-    message: "",
-  });
-  const [busy, setBusy] = useState(false);
-  // Ponte para o refresh da instância atual de synchronizeTuring; não dispara renderização.
-  const refreshRef = useRef<(minimumBlock?: number, action?: Action) => Promise<void>>(async () => {});
-  // Cada troca de conta/rede/provider invalida resultados da sessão anterior na UI.
-  const session = useRef(0);
-  // Trava síncrona evita envios duplicados antes que React aplique busy nos botões.
-  const inTransaction = useRef(false);
   const wrongNetwork =
     wallet.chainId !== null && wallet.chainId !== config.chainId;
-
-  useEffect(() => {
-    // Executado apenas no cliente, onde a API WebSocket existe, e ao reconectar.
-    if (configurationError) return;
-    setConnectionError("");
-    setRealtime(false);
-    if (config.wsRpcUrl) {
-      const socket = new WebSocket(config.wsRpcUrl);
-      const provider = new WebSocketProvider(socket, undefined, {
-        // Sem cache temporário de chamadas: importante quando blocos locais avançam rápido.
-        cacheTimeout: -1,
-      });
-      let disposed = false;
-      let leavingPage = false;
-      let disconnectTimer: ReturnType<typeof setTimeout> | undefined;
-
-      const onPageHide = () => {
-        // F5/navegação fecha o socket normalmente, sem constituir uma falha do app.
-        leavingPage = true;
-        clearTimeout(disconnectTimer);
-      };
-      const onPageShow = (event: PageTransitionEvent) => {
-        // Uma página restaurada pelo cache do navegador pode trazer um socket fechado.
-        if (event.persisted && !disposed) {
-          leavingPage = false;
-          setConnectionVersion((version) => version + 1);
-        }
-      };
-      const onDisconnect = () => {
-        if (disposed || leavingPage || disconnectTimer !== undefined) return;
-        // O navegador pode fechar o WS antes de emitir pagehide durante o reload.
-        // Uma pequena tolerância evita o flash do aviso e reúne error + close.
-        disconnectTimer = setTimeout(() => {
-          disconnectTimer = undefined;
-          if (disposed || leavingPage) return;
-          setRealtime(false);
-          setLoading(false);
-          setRefreshing(false);
-          setConnectionError(
-            "A conexão de eventos foi interrompida. Tente novamente para reconectar.",
-          );
-        }, 300);
-      };
-      window.addEventListener("pagehide", onPageHide);
-      window.addEventListener("pageshow", onPageShow);
-      socket.addEventListener("close", onDisconnect);
-      socket.addEventListener("error", onDisconnect);
-      setRpc(provider);
-      return () => {
-        disposed = true;
-        clearTimeout(disconnectTimer);
-        window.removeEventListener("pagehide", onPageHide);
-        window.removeEventListener("pageshow", onPageShow);
-        socket.removeEventListener("close", onDisconnect);
-        socket.removeEventListener("error", onDisconnect);
-        void provider.destroy();
-      };
-    }
-    if (!config.rpcUrl) return;
-    const provider = new JsonRpcProvider(config.rpcUrl, undefined, {
-      cacheTimeout: -1,
-    });
-    setRpc(provider);
-    return () => {
-      provider.destroy();
-    };
-  }, [connectionVersion]);
-
-  // Prefere RPC configurado. Sem ele, pode ler pela carteira, desde que na rede correta.
-  // Trocar a conta do Select não exige reconectar um RPC público já em uso.
-  const reader: Provider | null =
-    rpc ?? (wrongNetwork ? null : wallet.provider);
-
-  useEffect(() => {
-    // Cada reader tem seu próprio sincronizador; a limpeza desativa callbacks antigos.
-    setSnapshot(null);
-    setError("");
-    setLoading(!!reader && !configurationError);
-    setRefreshing(false);
-    setRealtime(false);
-
-    if (!reader || configurationError) return;
-    const sync = synchronizeTuring(
-      reader,
-      config.address,
-      config.chainId!,
-      // HTTP/BrowserProvider não recebem assinaturas, para evitar polling interno do ethers.
-      reader instanceof WebSocketProvider,
-      {
-        snapshot(next) {
-          // Publica o estado composto: a atualização parcial preserva os demais campos.
-          setSnapshot(next);
-          setError("");
-        },
-        error(cause) {
-          setError(explainError(cause));
-        },
-        refreshing(value) {
-          setRefreshing(value);
-          if (!value) setLoading(false);
-        },
-        connection(subscribed, cause) {
-          // O sinal vem da resposta eth_subscribe, não do evento open do socket.
-          setRealtime(subscribed);
-          if (cause) setConnectionError(explainError(cause));
-          else if (subscribed) setConnectionError("");
-        },
-      },
-    );
-    refreshRef.current = sync.refresh;
-    return () => {
-      sync.stop();
-      refreshRef.current = async () => {};
-    };
-  }, [reader]);
-
-  useEffect(() => {
-    // Não cancela uma transação já enviada; evita aplicar seu resultado a outra conta.
-    ++session.current;
-    setTransaction({ action: null, phase: "idle", message: "" });
-  }, [wallet.address, wallet.chainId, wallet.provider]);
-
+  const transport = useRpcTransport();
+  const reading = useTuringSnapshot(
+    transport.rpc ?? (wrongNetwork ? null : wallet.provider),
+  );
+  const { snapshot } = reading;
   // Registro e administração são conceitos distintos: owner pode administrar sem codinome.
   // Estes valores controlam a UI; os guards Solidity são a autorização efetiva.
   const username = useMemo(() => {
     if (!snapshot || !wallet.address) return "";
-    if (sameAddress(wallet.address, snapshot.teacher)) return snapshot.teacherName;
+    if (sameAddress(wallet.address, snapshot.teacher))
+      return snapshot.teacherName;
     return (
       snapshot.students.find((s) => sameAddress(s.address, wallet.address))
         ?.name ?? ""
@@ -240,181 +84,42 @@ export function TuringProvider({ children }: PropsWithChildren) {
     !!snapshot &&
     wallet.chainId === config.chainId &&
     !configurationError;
+  const connectionError =
+    transport.connectionError || reading.subscriptionError;
   const refresh = useCallback(async () => {
-    // Falha de conexão exige reinstalar assinaturas; uma leitura isolada não as recupera.
     if (connectionError) {
-      setConnectionVersion((version) => version + 1);
+      transport.reconnect();
       return;
     }
-    await refreshRef.current();
-  }, [connectionError]);
-
-  useEffect(() => {
-    // Gatilhos pontuais de recuperação, inclusive em modo HTTP; não há intervalo periódico.
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    const onOnline = () => void refresh();
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("online", onOnline);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("online", onOnline);
-    };
-  }, [refresh]);
-
-  /**
-   * Envia uma das quatro ações permitidas, usando a conta escolhida no Select.
-   * name/amount são usados só em vote e issueToken; as ações votingOn/Off não têm argumentos.
-   * true permite limpar o formulário. false também pode indicar troca de sessão,
-   * mesmo se uma transação enviada pela conta anterior tiver sido confirmada.
-   */
-  async function execute(action: Action, name?: string, amount?: string) {
-    if (inTransaction.current) return false;
-    const currentSession = session.current;
-    let hash: string | undefined;
-    // O mesmo id atualiza loading -> sucesso/erro, sem empilhar um toast por etapa.
-    let toastId: string | number | undefined;
-    try {
-      const quantity = validateTuringAction({
-        action, name, amount, readyToWrite, hasProvider: !!wallet.provider,
-        isAdmin, username, snapshot, address: wallet.address,
-      });
-      // Mantém a garantia de provider para as chamadas abaixo.
-      if (!wallet.provider) throw new Error("Carteira indisponível.");
-      inTransaction.current = true;
-      setBusy(true);
-      setTransaction({
-        action,
-        phase: "signing",
-        message: "Confirme a transação na sua carteira.",
-      });
-      const signingMessages: Record<Action, string> = {
-        vote: "Confirme o voto na carteira.",
-        issueToken: "Confirme a emissão na carteira.",
-        votingOn: "Confirme a abertura da votação na carteira.",
-        votingOff: "Confirme o encerramento da votação na carteira.",
-      };
-      toastId = toast.loading(signingMessages[action], {
-        description: action === "vote" || action === "issueToken"
-          ? `Aluno: ${name} · ${amount} Turings`
-          : undefined,
-        duration: Infinity,
-        dismissible: false,
-      });
-      // Confere novamente permissões e rede no provider real antes de obter o signer.
-      // A conta ativa precisa estar na lista autorizada; não precisa ser accounts[0].
-      const accounts = (await wallet.provider.send(
-        "eth_accounts",
-        [],
-      )) as string[];
-      const chain = (await wallet.provider.send("eth_chainId", [])) as string;
-      if (
-        !accounts.some((account) => sameAddress(account, wallet.address)) ||
-        Number(BigInt(chain)) !== config.chainId ||
-        currentSession !== session.current
-      )
-        throw new Error(
-          "A carteira mudou. Revise a conta e a rede e tente novamente.",
-        );
-      const signer = await wallet.provider.getSigner(wallet.address);
-      // getSigner também é assíncrono: a sessão pode ter mudado durante essa espera.
-      if (currentSession !== session.current)
-        throw new Error(
-          "A carteira mudou. Revise a conta e a rede e tente novamente.",
-        );
-      const contract = new Contract(config.address, TURING_ABI, signer);
-      const args = quantity === undefined ? [] : [name, quantity];
-      // O retorno contém o hash de envio; ainda não significa execução bem-sucedida.
-      const tx = (await contract[action](
-        ...args,
-      )) as ContractTransactionResponse;
-      hash = tx.hash;
-      if (toastId !== undefined) {
-        toast.loading("Transação enviada. Aguardando confirmação…", {
-          id: toastId,
-          description: `Transação: ${hash}`,
-          duration: Infinity,
-          dismissible: false,
-        });
-      }
-      if (currentSession === session.current)
-        setTransaction({
-          action,
-          phase: "mining",
-          message: "Transação enviada. Aguardando confirmação na rede…",
-          hash,
-        });
-      // O toast só anuncia sucesso depois do recibo com status 1.
-      const receipt = await tx.wait();
-      if (!receipt || receipt.status !== 1)
-        throw new Error("A transação não foi confirmada com sucesso.");
-      const messages: Record<Action, string> = {
-        vote: "Voto confirmado! O ranking será atualizado.",
-        issueToken: "Emissão confirmada! O ranking será atualizado.",
-        votingOn: "Abertura da votação confirmada.",
-        votingOff: "Encerramento da votação confirmado.",
-      };
-      if (toastId !== undefined) {
-        toast.success(messages[action], {
-          id: toastId,
-          description: `Transação: ${hash}`,
-          duration: 6_000,
-          dismissible: true,
-        });
-      }
-      if (currentSession === session.current) {
-        setTransaction({
-          action,
-          phase: "success",
-          message: messages[action],
-          hash,
-        });
-        // O recibo atualiza apenas a parte afetada, inclusive em HTTP. O sincronizador
-        // evita repetir a consulta se os logs já atualizaram essa parte no mesmo bloco.
-        await refreshRef.current(receipt.blockNumber, action);
-      }
-      return currentSession === session.current;
-    } catch (cause) {
-      // Se a validação falhou antes do loading, toastId está vazio e cria-se um erro novo.
-      // Se já havia loading, ele é substituído. A recusa não altera saldos por otimismo.
-      const message = explainError(cause);
-      toast.error(message, {
-        id: toastId,
-        description: hash ? `Transação: ${hash}` : undefined,
-        duration: 8_000,
-        dismissible: true,
-      });
-      if (currentSession === session.current)
-        setTransaction({ action, phase: "error", message, hash });
-      return false;
-    } finally {
-      inTransaction.current = false;
-      setBusy(false);
-    }
-  }
-
+    await reading.refresh();
+  }, [connectionError, transport.reconnect, reading.refresh]);
+  useConnectionRecovery(refresh);
+  const transaction = useTuringTransaction({
+    wallet,
+    readyToWrite,
+    isAdmin,
+    username,
+    snapshot,
+    refresh: reading.refresh,
+  });
   return (
-    <TuringContext.Provider
+    <TuringContext
       value={{
         snapshot,
-        loading,
-        refreshing,
-        // Falhas da assinatura têm prioridade sobre erros de uma leitura isolada.
-        error: connectionError || error,
+        loading: !transport.connectionError && reading.loading,
+        refreshing: !transport.connectionError && reading.refreshing,
+        error: connectionError || reading.error,
+        realtime: !transport.connectionError && reading.realtime,
+        username,
         isAdmin,
         isRegistered: !!username,
-        username,
-        wrongNetwork,
         readyToWrite,
-        transaction,
-        busy,
-        realtime,
+        wrongNetwork,
         refresh,
-        execute,
+        ...transaction,
       }}
     >
       {children}
-    </TuringContext.Provider>
+    </TuringContext>
   );
 }
