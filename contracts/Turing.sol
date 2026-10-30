@@ -13,8 +13,8 @@ contract Turing is ERC20 {
     bool public voting;
     string[] private _validUsernames;
     mapping(string => address) public users;
+    mapping(address => string) public addresses;
     mapping(address => uint256) private votingCounter;
-    mapping(address => string) private addresses;
     mapping(address => mapping(address => bool)) private hasVote;
 
     error Forbidden();
@@ -110,6 +110,10 @@ contract Turing is ERC20 {
         string calldata username,
         uint256 turings
     ) public adminGuard usernameGuard(username) {
+        if (turings == 0) {
+            revert InvalidTuringQuantity();
+        }
+
         address user = users[username];
         _mint(user, turings);
     }

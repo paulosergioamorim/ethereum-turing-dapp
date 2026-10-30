@@ -20,6 +20,15 @@ contract TuringTest is Test {
         owner = turing.owner();
     }
 
+    function test_ShouldChangeVoting() public {
+        assertTrue(turing.voting(), "Should be voting on");
+        vm.startPrank(owner);
+        turing.votingOff();
+        assertFalse(turing.voting(), "Should be voting off");
+        turing.votingOn();
+        assertTrue(turing.voting(), "Should be voting on");
+    }
+
     function test_ShouldBeRejectByForbidden() public {
         vm.expectRevert("Forbidden()");
         vm.prank(commonUser);
@@ -51,7 +60,7 @@ contract TuringTest is Test {
     }
 
     function test_ShouldMintOneTuringAfter10Votes() public {
-        require(turing.balanceOf(commonUser) == 0, "balance should be 0");
+        assertEq(turing.balanceOf(commonUser), 0, "balance should be 0");
         string[10] memory usernames = ["nome2", "nome3", "nome4", "nome5", "nome6", "nome7", "nome8", "nome9", "nome10", "nome11"];
 
         vm.startPrank(commonUser);
@@ -60,7 +69,7 @@ contract TuringTest is Test {
             turing.vote(usernames[i], 1);
         }
 
-        require(turing.balanceOf(commonUser) == 1, "balance should be 1 after 10 votes");
+        assertEq(turing.balanceOf(commonUser), 1, "balance should be 1 after 10 votes");
     }
 
     function test_ShouldRevertWithInvalidTuringsMoreThan2() public {
@@ -75,12 +84,18 @@ contract TuringTest is Test {
         turing.vote(otherUsername, 0);
     }
 
+    function test_ShouldRevertWithInvalidTuringsIssueToken() public {
+        vm.expectRevert("InvalidTuringQuantity()");
+        vm.prank(teacher);
+        turing.issueToken(commonUsername, 0);
+    }
+
     function test_ShouldMintOneTuring() public {
         address otherAddr = turing.users(otherUsername);
-        require(turing.balanceOf(otherAddr) == 0, "balance should be 0");
+        assertEq(turing.balanceOf(otherAddr), 0, "balance should be 0");
         vm.prank(commonUser);
         turing.vote(otherUsername, 1);
-        require(turing.balanceOf(otherAddr) == 1, "balance should be 1");
+        assertEq(turing.balanceOf(otherAddr), 1, "balance should be 1");
     }
 
     function test_ShouldRevertWithSelfVote() public {
@@ -101,5 +116,17 @@ contract TuringTest is Test {
         turing.votingOff();
         vm.expectRevert("VotingHasClosed()");
         turing.vote(otherUsername, 1);
+    }
+
+    function test_ShouldUpdateAddress() public {
+        vm.startPrank(teacher);
+        address newAddress = address(0x1234);
+        assertEq(turing.addresses(newAddress), "", "Should be empty to new address");
+
+        turing.updateUser(commonUsername, newAddress);
+
+        assertEq(turing.addresses(commonUser), "", "Should invalided old address");
+        assertEq(turing.users(commonUsername), newAddress, "Should update user address");
+        assertEq(turing.addresses(newAddress), commonUsername, "Should update inverted table");
     }
 }
