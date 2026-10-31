@@ -23,6 +23,7 @@ contract Turing is ERC20 {
     error VotingHasClosed();
     error DuplicatedVote();
     error SelfVote();
+    error VoteForTeacher();
     event VotingChanged();
     event VoteCast();
 
@@ -134,6 +135,10 @@ contract Turing is ERC20 {
 
         if (msg.sender == user) {
             revert SelfVote();
+        }
+
+        if (user == users[teacher]) {
+            revert VoteForTeacher();
         }
 
         if (hasVote[msg.sender][user]) {

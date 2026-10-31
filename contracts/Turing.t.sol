@@ -101,6 +101,14 @@ contract TuringTest is Test {
         assertEq(turing.balanceOf(otherAddr), 1, "balance should be 1");
     }
 
+    function test_ShouldMintTwoTuring() public {
+        address otherAddr = turing.users(username2);
+        assertEq(turing.balanceOf(otherAddr), 0, "balance should be 0");
+        vm.prank(user1Addr);
+        turing.vote(username2, 2);
+        assertEq(turing.balanceOf(otherAddr), 2, "balance should be 2");
+    }
+
     function test_ShouldRevertWithSelfVote() public {
         vm.expectRevert("SelfVote()");
         vm.prank(user1Addr);
@@ -130,5 +138,24 @@ contract TuringTest is Test {
         assertEq(turing.addresses(user1Addr), "", "Should invalided old address");
         assertEq(turing.users(username1), guestAddr, "Should update user address");
         assertEq(turing.addresses(guestAddr), username1, "Should update inverted table");
+    }
+
+    function test_ShouldRevertVoteForTeacher() public {
+        vm.startPrank(user1Addr);
+        string memory teacher = turing.teacher();
+        vm.expectRevert("VoteForTeacher()");
+        turing.vote(teacher, 1);
+    }
+
+    function test_ShouldPermitTeacherVote() public {
+        vm.startPrank(teacherAddr);
+        turing.vote(username1, 2);
+        assertEq(turing.balanceOf(user1Addr), 2);
+    }
+
+    function test_ShouldRevertUnauthorizedOwnerVote() public {
+        vm.startPrank(turing.owner());
+        vm.expectRevert("Unauthorized(\"Invalid tx caller\")");
+        turing.vote(username1, 2);
     }
 }

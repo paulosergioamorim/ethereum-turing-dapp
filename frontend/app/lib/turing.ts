@@ -31,6 +31,7 @@ export const TURING_ABI = [
   "error VotingHasClosed()",
   "error DuplicatedVote()",
   "error SelfVote()",
+  "error VoteForTeacher()",
 ] as const;
 
 // Variáveis VITE_* são embutidas no bundle e públicas. Não são configuração de segredos.
@@ -49,8 +50,8 @@ export const config = {
       : "",
   chainId:
     /^\d+$/.test(rawChainId) &&
-      Number.isSafeInteger(Number(rawChainId)) &&
-      Number(rawChainId) > 0
+    Number.isSafeInteger(Number(rawChainId)) &&
+    Number(rawChainId) > 0
       ? Number(rawChainId)
       : null,
   rpcUrl,
@@ -151,13 +152,14 @@ export async function readSnapshot(
   const contract = new Contract(address, TURING_ABI, provider);
   // Uma carga completa usa o mesmo bloco para todos os getters e saldos.
   const overrides = { blockTag: block };
-  const [owner, teacherName, decimals, usernames, votingEnabled] = await Promise.all([
-    contract.owner(overrides) as Promise<string>,
-    contract.teacher(overrides) as Promise<string>,
-    contract.decimals(overrides) as Promise<bigint>,
-    readValidUsernames(contract, block),
-    contract.voting(overrides) as Promise<boolean>,
-  ]);
+  const [owner, teacherName, decimals, usernames, votingEnabled] =
+    await Promise.all([
+      contract.owner(overrides) as Promise<string>,
+      contract.teacher(overrides) as Promise<string>,
+      contract.decimals(overrides) as Promise<bigint>,
+      readValidUsernames(contract, block),
+      contract.voting(overrides) as Promise<boolean>,
+    ]);
   if (decimals !== 0n)
     throw new Error(
       "O contrato configurado não utiliza Turings inteiros (decimals = 0).",
@@ -207,6 +209,7 @@ const errorMessages: Record<string, string> = {
     "A votação está encerrada. Aguarde a reabertura por um superusuário.",
   DuplicatedVote: "Você já votou neste aluno. Escolha outro codinome.",
   SelfVote: "Não é permitido votar em si mesmo.",
+  VoteForTeacher: "Não é permitido votar na professora.",
 };
 
 /** Traduz recusas da carteira e custom errors Solidity para os avisos e toasts. */
