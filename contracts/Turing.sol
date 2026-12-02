@@ -14,7 +14,6 @@ contract Turing is ERC20 {
     string[] private _validUsernames;
     mapping(string => address) public users;
     mapping(address => string) public addresses;
-    mapping(address => uint256) private votingCounter;
     mapping(address => mapping(address => bool)) private hasVote;
 
     error Forbidden();
@@ -32,7 +31,7 @@ contract Turing is ERC20 {
     }
 
     function decimals() public view virtual override returns (uint8) {
-        return 0;
+        return 1;
     }
 
     function setUser(string memory username, address addr) private {
@@ -127,7 +126,9 @@ contract Turing is ERC20 {
             revert VotingHasClosed();
         }
 
-        if (turings == 0 || turings > 2) {
+        // (uint256)  1 => 0.1 Turing
+        // (uint256) 20 => 2.0 Turing
+        if (turings < 1 || turings > 20) {
             revert InvalidTuringQuantity();
         }
 
@@ -146,14 +147,8 @@ contract Turing is ERC20 {
         }
 
         _mint(user, turings);
-
-        uint256 votingCount = votingCounter[msg.sender];
-        votingCount++;
-        if (votingCount == 10) {
-            _mint(msg.sender, 1);
-            votingCount = 0;
-        }
-        votingCounter[msg.sender] = votingCount;
+        // mint 0.1 Turing to tx caller
+        _mint(msg.sender, 1);
         hasVote[msg.sender][user] = true;
         emit VoteCast();
     }
