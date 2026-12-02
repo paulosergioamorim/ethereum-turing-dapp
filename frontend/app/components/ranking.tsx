@@ -172,7 +172,11 @@ function RankingContent({
         </div>
       ) : (
         <>
-          <RankingTable filtered={filtered} address={address} />
+          <RankingTable
+            filtered={filtered}
+            address={address}
+            decimals={snapshot.decimals}
+          />
           <RankingStatus
             snapshot={snapshot}
             error={error}
@@ -186,9 +190,11 @@ function RankingContent({
 function RankingTable({
   filtered,
   address,
+  decimals,
 }: {
   filtered: RankedStudent[];
   address: string;
+  decimals: number;
 }) {
   return (
     <>
@@ -208,6 +214,7 @@ function RankingTable({
                 key={student.name}
                 student={student}
                 address={address}
+                decimals={decimals}
               />
             ))}
           </TableBody>
@@ -254,11 +261,13 @@ function RankingStatus({
 function RankingRow({
   student: s,
   address,
+  decimals,
 }: {
   student: Student & {
     position: number;
   };
   address: string;
+  decimals: number;
 }) {
   const isCurrentAccount = sameAddress(s.address, address);
   return (
@@ -289,7 +298,7 @@ function RankingRow({
       </TableCell>
       <TableCell className="pr-5 text-right">
         <span className="font-semibold tabular-nums">
-          {formatTurings(s.balance)}
+          {formatTurings(s.balance, decimals)}
         </span>
         <span className="ml-1.5 text-[10px] text-muted-foreground">TURING</span>
       </TableCell>

@@ -88,6 +88,7 @@ export function Stats() {
       value: snapshot
         ? formatTurings(
             snapshot.students.reduce((sum, s) => sum + s.balance, 0n),
+            snapshot.decimals,
           )
         : "—",
       detail: "Soma dos saldos dos alunos",
@@ -95,7 +96,10 @@ export function Stats() {
     },
     {
       label: "Seu saldo no ranking",
-      value: balance !== undefined ? formatTurings(balance) : "—",
+      value:
+        balance !== undefined && snapshot
+          ? formatTurings(balance, snapshot.decimals)
+          : "—",
       detail: username
         ? `Conectado como ${username}`
         : address

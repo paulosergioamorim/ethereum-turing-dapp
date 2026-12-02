@@ -45,6 +45,7 @@ vi.mock("~/lib/turing-sync", () => ({
       teacher: "0xc",
       teacherName: "teacher",
       votingEnabled: true,
+      decimals: 1,
       block: 1,
       updatedAt: new Date(),
     });
