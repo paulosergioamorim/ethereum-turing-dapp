@@ -14,14 +14,14 @@ contract Turing is ERC20 {
     string[] private _validUsernames;
     mapping(string => address) public users;
     mapping(address => string) public addresses;
-    mapping(address => uint256) private votingCounter;
-    mapping(address => mapping(address => bool)) private hasVote;
+    mapping(string => mapping(string => bool)) private hasVote;
 
     error Forbidden();
     error Unauthorized(string detail);
     error InvalidTuringQuantity();
     error VotingHasClosed();
     error DuplicatedVote();
+    error AddressAlreadyTaken();
     error SelfVote();
     error VoteForTeacher();
     event VotingChanged();
@@ -32,7 +32,7 @@ contract Turing is ERC20 {
     }
 
     function decimals() public view virtual override returns (uint8) {
-        return 0;
+        return 1;
     }
 
     function setUser(string memory username, address addr) private {
@@ -92,9 +92,20 @@ contract Turing is ERC20 {
         string calldata username,
         address addr
     ) public adminGuard usernameGuard(username) {
-        delete addresses[users[username]];
+        if (addr == address(0) || !addresses[addr].equal("")) {
+            revert AddressAlreadyTaken();
+        }
+
+        address old = users[username];
+        uint256 balance = balanceOf(old);
+
+        delete addresses[old];
         users[username] = addr;
         addresses[addr] = username;
+
+        if (balance > 0) {
+            _transfer(old, addr, balance);
+        }
     }
 
     function votingOn() public adminGuard {
@@ -127,34 +138,30 @@ contract Turing is ERC20 {
             revert VotingHasClosed();
         }
 
-        if (turings == 0 || turings > 2) {
+        // (uint256)  1 => 0.1 Turing
+        // (uint256) 20 => 2.0 Turing
+        if (turings < 1 || turings > 20) {
             revert InvalidTuringQuantity();
         }
 
-        address user = users[username];
+        string storage voter = addresses[msg.sender];
 
-        if (msg.sender == user) {
+        if (voter.equal(username)) {
             revert SelfVote();
         }
 
-        if (user == users[teacher]) {
+        if (username.equal(teacher)) {
             revert VoteForTeacher();
         }
 
-        if (hasVote[msg.sender][user]) {
+        if (hasVote[voter][username]) {
             revert DuplicatedVote();
         }
 
-        _mint(user, turings);
-
-        uint256 votingCount = votingCounter[msg.sender];
-        votingCount++;
-        if (votingCount == 10) {
-            _mint(msg.sender, 1);
-            votingCount = 0;
-        }
-        votingCounter[msg.sender] = votingCount;
-        hasVote[msg.sender][user] = true;
+        _mint(users[username], turings);
+        // mint 0.1 Turing to tx caller
+        _mint(msg.sender, 1);
+        hasVote[voter][username] = true;
         emit VoteCast();
     }
 }

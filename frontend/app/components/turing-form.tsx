@@ -23,9 +23,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { sameAddress, shortAddress, type Student } from "~/lib/turing";
+import {
+  MAX_VOTE_UNITS,
+  formatTurings,
+  parseQuantity,
+  sameAddress,
+  shortAddress,
+  unitsToText,
+  type Student,
+} from "~/lib/turing";
 type FormState = ReturnType<typeof useTuring>;
-type FieldProps = {
+export type FieldProps = {
   id: string;
   vote: boolean;
   disabled: boolean;
@@ -37,8 +45,9 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
   const { address } = useEthereum();
   const { snapshot, readyToWrite, isRegistered, isAdmin, busy, execute } =
     useTuring();
-  // name é o codinome enviado ao contrato; quantity é "1"/"2" no voto e texto livre
-  // na emissão. A conversão em bigint fica em parseQuantity, preservando uint256.
+  // name é o codinome enviado ao contrato; quantity é texto em Turings (ex.: "1.5"),
+  // vindo do slider no voto ou digitado na emissão. A conversão em unidades do
+  // contrato (bigint, conforme decimals()) fica em parseQuantity, preservando uint256.
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("1");
   const vote = mode === "vote";
@@ -91,6 +100,7 @@ export function TuringForm({ mode }: { mode: "vote" | "issueToken" }) {
               id={id}
               vote={vote}
               quantity={quantity}
+              decimals={snapshot?.decimals ?? 0}
               setQuantity={setQuantity}
               disabled={disabled}
             />
@@ -132,7 +142,7 @@ function FormHeading({ vote }: { vote: boolean }) {
     </CardHeader>
   );
 }
-function StudentField({
+export function StudentField({
   id,
   students,
   snapshot,
@@ -211,49 +221,69 @@ function QuantityField({
   id,
   vote,
   quantity,
+  decimals,
   setQuantity,
   disabled,
 }: FieldProps & {
   quantity: string;
+  decimals: number;
   setQuantity: (value: string) => void;
 }) {
+  // Slider: valor em unidades do contrato; texto inválido ou fora do intervalo cai em
+  // 1 Turing (limitado ao máximo do voto).
+  const oneTuring = 10n ** BigInt(decimals);
+  let units = oneTuring > MAX_VOTE_UNITS ? MAX_VOTE_UNITS : oneTuring;
+  try {
+    units = parseQuantity(quantity, "vote", decimals);
+  } catch {
+    // mantém o padrão
+  }
+  const minLabel = formatTurings(1n, decimals);
+  const maxLabel = formatTurings(MAX_VOTE_UNITS, decimals);
+  const step = decimals === 0 ? "inteiro" : `${decimals} casa(s) decimal(is)`;
   return (
     <div className="space-y-2">
-      <Label
-        id={`${id}-quantity-label`}
-        htmlFor={vote ? undefined : `${id}-quantity`}
-      >
+      <Label id={`${id}-quantity-label`} htmlFor={`${id}-quantity`}>
         Quantidade de Turings
       </Label>
       {vote ? (
-        <div
-          role="group"
-          aria-labelledby={`${id}-quantity-label`}
-          aria-describedby={`${id}-quantity-help`}
-          className="grid grid-cols-2 gap-3"
-        >
-          {["1", "2"].map((value) => (
-            <Button
-              key={value}
-              type="button"
-              variant={quantity === value ? "default" : "outline"}
-              aria-pressed={quantity === value}
-              disabled={disabled}
-              onClick={() => setQuantity(value)}
-              className="h-12 gap-2 text-base"
-            >
-              <Coins aria-hidden="true" />
-              {value} TURING
-            </Button>
-          ))}
+        <div className="space-y-3">
+          <p
+            aria-live="polite"
+            className="flex items-center justify-center gap-2 text-2xl font-semibold"
+          >
+            <Coins aria-hidden="true" className="size-5" />
+            {formatTurings(units, decimals)} TURING
+          </p>
+          <input
+            id={`${id}-quantity`}
+            type="range"
+            min={1}
+            max={Number(MAX_VOTE_UNITS)}
+            step={1}
+            value={Number(units)}
+            disabled={disabled}
+            onChange={(e) =>
+              setQuantity(unitsToText(BigInt(e.target.value), decimals))
+            }
+            aria-describedby={`${id}-quantity-help`}
+            aria-valuetext={`${formatTurings(units, decimals)} Turings`}
+            className="h-2 w-full cursor-pointer accent-primary disabled:cursor-not-allowed"
+          />
+          <div className="flex justify-between text-xs text-muted-foreground">
+            <span>{minLabel}</span>
+            <span>{maxLabel}</span>
+          </div>
         </div>
       ) : (
         <div className="relative">
           <Input
             id={`${id}-quantity`}
             type="text"
-            inputMode="numeric"
-            pattern="[0-9]+"
+            inputMode="decimal"
+            pattern={
+              decimals === 0 ? "[0-9]+" : `[0-9]+([.,][0-9]{1,${decimals}})?`
+            }
             required
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
@@ -267,8 +297,8 @@ function QuantityField({
       )}
       <p id={`${id}-quantity-help`} className="text-xs text-muted-foreground">
         {vote
-          ? "Escolha quantos Turings deseja distribuir neste voto."
-          : "Informe um valor inteiro maior que zero."}
+          ? `Arraste para escolher de ${minLabel} a ${maxLabel} Turings neste voto.`
+          : `Informe um valor maior que zero (precisão: ${step}).`}
       </p>
     </div>
   );
@@ -301,7 +331,9 @@ function FormFeedback({
             Um voto faz a diferença.
           </p>
           Você pode votar uma vez na proposta de projeto de cada colega. A cada
-          10 votos, o contrato concede 1 Turing de bônus a você.
+          voto, o contrato concede a você a menor fração de Turing
+          {snapshot ? ` (${formatTurings(1n, snapshot.decimals)})` : ""}, a
+          mesma unidade mínima de um voto.
         </div>
       )}
     </>

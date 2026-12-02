@@ -27,6 +27,7 @@ vi.mock("ethers", async (original) => {
 const base = {
   students: [{ name: "alice", address: "0xa", balance: 1n }],
   votingEnabled: true,
+  decimals: 1,
   block: 1,
   updatedAt: new Date(),
   owner: "0xb",

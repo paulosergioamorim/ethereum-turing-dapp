@@ -19,7 +19,7 @@ export function useEthereumWallet() {
   // Ref preserva a preferência enquanto uma consulta assíncrona esvazia wallet.
   const selectedAddress = useRef("");
   useEffect(() => {
-    // window/localStorage só existem no cliente: o projeto também renderiza por SSR.
+    // A carteira injetada pode não existir (sem extensão instalada).
     const injected = window.ethereum;
     if (!injected) return;
     setHasWallet(true);

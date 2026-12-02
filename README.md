@@ -1,248 +1,114 @@
 # Turing · DApp de votação de projetos finais
 
-Aplicação descentralizada (DApp) desenvolvida para a disciplina **Blockchains and Smart Contracts**. A turma avalia os projetos finais por meio do token ERC-20 **Turing (TURING)**: cada voto credita 1 ou 2 Turings ao projeto escolhido, e o ranking é formado pelo saldo de Turings recebido por cada aluno/projeto.
+DApp da disciplina **Blockchains and Smart Contracts**. A turma avalia os projetos finais pelo token ERC-20 **Turing (TURING)**: cada voto credita 1 ou 2 Turings ao projeto escolhido, e o ranking é o saldo de cada aluno.
 
-O sistema é composto por:
-
-- um contrato inteligente em Solidity, que concentra o cadastro da turma, as regras de votação, a emissão dos tokens e as permissões administrativas;
-- uma interface web em React, conectada diretamente à blockchain pela carteira do usuário, sem backend próprio.
+- **Contrato** em Solidity: cadastro da turma, regras de votação, emissão e permissões.
+- **Interface** em React, ligada à blockchain pela carteira do usuário, sem backend.
 
 ## Regras da votação
 
 | Regra | Comportamento |
 | --- | --- |
 | Quem vota | Apenas endereços cadastrados na turma. |
-| Quem recebe votos | Alunos cadastrados, exceto a própria carteira do votante e a professora. |
-| Quantidade por voto | 1 ou 2 Turings, à escolha do votante. |
-| Voto duplicado | Não é permitido votar mais de uma vez no mesmo aluno. |
-| Bônus | A cada 10 votos realizados, o votante recebe 1 Turing de bônus. |
-| Votação aberta | Definida no deploy e controlada pelos superusuários. |
-| Emissão | O proprietário e a professora podem emitir Turings para qualquer aluno cadastrado. |
-| Cadastro | O proprietário e a professora podem atualizar o endereço de um codinome existente. |
+| Quem recebe | Alunos cadastrados, exceto o próprio votante e a professora. |
+| Quantidade | 1 ou 2 Turings por voto. |
+| Voto duplicado | Proibido votar duas vezes no mesmo aluno. |
+| Bônus | A cada 10 votos, o votante recebe 1 Turing. |
+| Votação | Aberta no deploy; controlada pelo proprietário e pela professora. |
+| Emissão e cadastro | Proprietário e professora emitem Turings e atualizam o endereço de um codinome existente. |
 
-O voto **não debita** Turings do votante: ele emite novos Turings para o projeto escolhido. Assim, o saldo de cada aluno funciona como a pontuação do projeto — votos recebidos, eventuais emissões administrativas e bônus.
+O voto **não debita** o votante: ele emite novos Turings ao projeto. O contrato usa `decimals() = 0` (saldos inteiros, sem `parseEther`).
 
-O contrato usa `decimals() = 0`, portanto os saldos são inteiros e não devem ser convertidos com `parseEther`. O token segue o padrão ERC-20 da OpenZeppelin, com nome `Turing` e símbolo `TURING`.
+## Contrato
 
-## Contrato inteligente
-
-O contrato principal está em [`contracts/Turing.sol`](contracts/Turing.sol). Ele define:
+[`contracts/Turing.sol`](contracts/Turing.sol):
 
 | Função | Acesso | Descrição |
 | --- | --- | --- |
-| `vote(username, turings)` | Aluno cadastrado | Credita 1 ou 2 Turings ao aluno e valida voto único, voto em si mesmo e voto na professora. |
-| `issueToken(username, turings)` | Proprietário ou professora | Emite Turings para um aluno cadastrado. |
-| `votingOn()` / `votingOff()` | Proprietário ou professora | Abre ou encerra a votação e emite `VotingChanged()`. |
-| `updateUser(username, addr)` | Proprietário ou professora | Atualiza o endereço de um codinome já existente. |
-| `validUsernames()` | Público | Retorna todos os codinomes cadastrados. |
-| `users(username)` / `addresses(addr)` | Público | Relacionam codinomes e endereços. |
-| `voting()` | Público | Informa se a votação está aberta. |
-| `owner()` / `teacher()` | Público | Retornam o proprietário e o codinome da professora. |
+| `vote(username, turings)` | Aluno | Credita Turings; valida voto único, em si mesmo e na professora. |
+| `issueToken(username, turings)` | Proprietário/professora | Emite Turings a um aluno. |
+| `votingOn()` / `votingOff()` | Proprietário/professora | Abre/encerra a votação (`VotingChanged()`). |
+| `updateUser(username, addr)` | Proprietário/professora | Troca o endereço de um codinome existente e transfere o saldo atual de Turings ao novo endereço. Reverte com `AddressAlreadyTaken` se o endereço for zero ou já pertencer a outro codinome. |
+| `validUsernames()`, `users()`, `addresses()`, `voting()`, `owner()`, `teacher()` | Público | Consultas. |
 
-Eventos:
+Eventos: `VotingChanged()` e `VoteCast()`. Erros: `Forbidden`, `Unauthorized`, `InvalidTuringQuantity`, `VotingHasClosed`, `DuplicatedVote`, `AddressAlreadyTaken`, `SelfVote`, `VoteForTeacher`.
 
-- `VotingChanged()`: emitido na abertura ou no encerramento da votação;
-- `VoteCast()`: emitido após cada voto confirmado.
+O construtor define o deployer como `owner`, cadastra a professora (`roberta`) e 19 codinomes de exemplo (contas do Hardhat) e abre a votação. Para uma turma real, revise os cadastros antes do deploy.
 
-Erros personalizados: `Forbidden`, `Unauthorized`, `InvalidTuringQuantity`, `VotingHasClosed`, `DuplicatedVote`, `SelfVote` e `VoteForTeacher`.
-
-O construtor define `owner` como a conta que faz o deploy, cadastra a professora (`roberta`) e 19 codinomes de exemplo associados a contas de desenvolvimento do Hardhat, além de iniciar a votação aberta. A lista de alunos vem da blockchain por `validUsernames()`; o frontend não mantém uma lista fixa. Para uma turma real, revise os cadastros do construtor antes do deploy; depois dele, `updateUser` só altera o endereço de codinomes já existentes.
-
-## Estrutura do projeto
+## Estrutura
 
 ```text
-.
-├── contracts/
-│   ├── Turing.sol          # Contrato ERC-20 e regras da votação
-│   └── Turing.t.sol        # Testes Solidity (forge-std)
-├── ignition/
-│   └── modules/Turing.ts   # Módulo de deploy com Hardhat Ignition
-├── frontend/               # DApp em React + React Router
-│   ├── app/
-│   │   ├── components/     # Ranking, formulários, carteira e estado do contrato
-│   │   ├── hooks/          # Sessão da carteira, transporte RPC e transações
-│   │   ├── lib/            # ABI, leitura do contrato, sincronização e erros
-│   │   └── routes/         # Páginas / e /admin
-│   ├── tests/              # Testes Vitest
-│   └── README.md           # Detalhes da interface e da sincronização por eventos
-├── hardhat.config.ts       # Redes, compilador e plugins do Hardhat
-└── package.json
+contracts/    Turing.sol e testes Solidity (Turing.t.sol)
+ignition/     Módulo de deploy (modules/Turing.ts)
+frontend/     SPA React + Vite (detalhes em frontend/README.md)
+hardhat.config.ts
 ```
 
-## Tecnologias
+Tecnologias: Solidity, OpenZeppelin, Hardhat 3 + Ignition; React 19, React Router, TypeScript, Vite, Tailwind 4, shadcn/Base UI, ethers v6; Vitest.
 
-| Camada | Tecnologias |
-| --- | --- |
-| Contrato | Solidity, OpenZeppelin Contracts, Hardhat 3 e Hardhat Ignition |
-| Testes do contrato | Testes Solidity compatíveis com Foundry (`forge-std`) executados pelo Hardhat |
-| Frontend | React 19, React Router 8, TypeScript, Vite, Tailwind CSS 4, shadcn/Base UI e ethers v6 |
-| Qualidade | Vitest, Testing Library, TypeScript e build de produção do React Router |
+## Interface
 
-## Interface web
+- **`/`**: ranking público; para votar, conecte uma carteira cadastrada.
+- **`/admin`**: proprietário ou professora emitem Turings e abrem/encerram a votação.
 
-A interface possui duas páginas:
-
-- **`/` — votação e ranking:** qualquer pessoa pode acompanhar o ranking; para votar, é necessário conectar uma carteira cadastrada. A página mostra o status da votação, métricas da turma e o formulário de voto com 1 ou 2 Turings.
-- **`/admin` — gestão:** disponível para o proprietário do contrato ou para a carteira da professora. Permite emitir Turings, abrir/encerrar a votação e acompanhar o ranking.
-
-A carteira pode conter várias contas; a interface permite escolher qual endereço está ativo. Cadastro, saldo e permissões acompanham a conta selecionada. A rede da carteira precisa corresponder ao `chainId` configurado.
-
-Com um RPC configurado, o frontend lê o contrato sem exigir carteira e escuta os eventos `VotingChanged()` e `VoteCast()` via WebSocket para atualizar o ranking em tempo real. Sem WebSocket, usa leitura HTTP ou a carteira na rede correta, com atualização manual/ao voltar à aba. A interface nunca aplica votos de forma otimista: o estado exibido vem de novas leituras após o recibo ou o evento confirmado.
-
-Os detalhes de configuração, sincronização, estados e decisões de projeto estão em [`frontend/README.md`](frontend/README.md).
+Com RPC configurado, o frontend lê sem carteira e atualiza o ranking por eventos via WebSocket; sem ele, usa HTTP ou a carteira, com atualização manual. Nunca há atualização otimista. Mais detalhes em [`frontend/README.md`](frontend/README.md).
 
 ## Requisitos
 
-- Node.js 22.22 ou superior;
-- pnpm (recomendado) ou npm, distribuído com o Node.js;
-- uma carteira Ethereum, como MetaMask, para votar e executar ações administrativas;
-- uma rede Ethereum acessível: Hardhat local, Sepolia ou outra rede compatível.
+Node.js 22.22+, pnpm (ou npm/npx: troque `pnpm exec` por `npx` e `pnpm <script>` por `npm run <script>`), uma carteira como MetaMask e uma rede (Hardhat local, Sepolia etc.).
 
-> **Sem pnpm?** Use `npm`, que já acompanha o Node.js, e `npx` para executar os binários do Hardhat. Neste README, `pnpm`/`pnpm exec` correspondem a `npm`/`npx`, e `pnpm <script>` corresponde a `npm run <script>`.
-
-## Instalação e testes do contrato
-
-Na raiz do projeto, escolha uma das opções:
+## Contrato: instalar, testar e implantar
 
 ```sh
-# Com pnpm
 pnpm install
 pnpm exec hardhat test solidity
-
-# Com npm
-npm install
-npx hardhat test solidity
 ```
 
-Outros comandos úteis:
+**Rede local** (dois terminais):
 
 ```sh
-# Com pnpm
-pnpm exec hardhat compile
-pnpm exec hardhat test
-
-# Com npm
-npx hardhat compile
-npx hardhat test
-```
-
-## Deploy do contrato
-
-O módulo de deploy está em [`ignition/modules/Turing.ts`](ignition/modules/Turing.ts).
-
-### Rede local
-
-Em um terminal, inicie o nó local:
-
-```sh
-# Com pnpm
 pnpm exec hardhat node
-
-# Com npm
-npx hardhat node
-```
-
-Em outro terminal, faça o deploy:
-
-```sh
-# Com pnpm
 pnpm exec hardhat ignition deploy ignition/modules/Turing.ts --network localhost
-
-# Com npm
-npx hardhat ignition deploy ignition/modules/Turing.ts --network localhost
 ```
 
-O endereço implantado é exibido ao final e também fica registrado em `ignition/deployments/chain-31337/deployed_addresses.json`.
+O endereço fica em `ignition/deployments/chain-31337/deployed_addresses.json`.
 
-### Sepolia
-
-Configure a URL do RPC e a chave privada da conta que fará o deploy:
+**Sepolia:**
 
 ```sh
-# Com pnpm
 pnpm exec hardhat keystore set SEPOLIA_RPC_URL
 pnpm exec hardhat keystore set SEPOLIA_PRIVATE_KEY
 pnpm exec hardhat ignition deploy ignition/modules/Turing.ts --network sepolia
-
-# Com npm
-npx hardhat keystore set SEPOLIA_RPC_URL
-npx hardhat keystore set SEPOLIA_PRIVATE_KEY
-npx hardhat ignition deploy ignition/modules/Turing.ts --network sepolia
 ```
 
-O resultado fica em `ignition/deployments/chain-11155111/`. Use a conta de deploy como proprietário do contrato; ela poderá executar as ações administrativas na página `/admin`.
+A conta de deploy é a proprietária e acessa `/admin`.
 
-## Executando o frontend
-
-Na pasta `frontend`, escolha uma das opções de instalação:
+## Frontend
 
 ```sh
 cd frontend
-
-# Com pnpm
 pnpm install
 cp .env.example .env
-
-# Com npm
-npm install
-cp .env.example .env
+pnpm dev
 ```
-
-Preencha o `.env` com os dados do deploy:
 
 | Variável | Obrigatória | Descrição |
 | --- | --- | --- |
-| `VITE_TURING_ADDRESS` | Sim | Endereço do contrato `Turing` implantado. |
-| `VITE_CHAIN_ID` | Sim | ID da rede do deploy. Ex.: `31337` (local) ou `11155111` (Sepolia). |
-| `VITE_WS_RPC_URL` | Recomendada | Endpoint `ws://` ou `wss://` para receber eventos sem polling. |
-| `VITE_RPC_URL` | Não | RPC HTTP para leitura; também aceita `ws://`/`wss://`. |
+| `VITE_TURING_ADDRESS` | Sim | Endereço do contrato implantado. |
+| `VITE_CHAIN_ID` | Sim | ID da rede (`31337` local, `11155111` Sepolia). |
+| `VITE_WS_RPC_URL` | Recomendada | `ws://`/`wss://` para receber eventos. |
+| `VITE_RPC_URL` | Não | RPC HTTP (ou WS) para leitura. |
 
-Exemplo para uma rede local:
+Exemplo local: `VITE_TURING_ADDRESS=<endereço>`, `VITE_CHAIN_ID=31337`, `VITE_WS_RPC_URL=ws://127.0.0.1:8545`.
 
-```dotenv
-VITE_TURING_ADDRESS=<SEU_ENDERECO_DO_CONTRATO>
-VITE_CHAIN_ID=31337
-VITE_WS_RPC_URL=ws://127.0.0.1:8545
-```
+As variáveis `VITE_*` são públicas: nunca coloque chaves privadas nelas. Reinicie o servidor após editar o `.env`. A carteira precisa de saldo nativo para o gás.
 
-Todas as variáveis `VITE_*` são públicas e ficam embutidas no bundle. Nunca coloque chaves privadas nelas. Reinicie o servidor após alterar o `.env`.
-
-```sh
-# Com pnpm
-pnpm dev
-
-# Com npm
-npm run dev
-```
-
-Abra o endereço indicado pelo Vite e conecte uma carteira. Para votar, use uma conta cadastrada na turma; para as ações administrativas, use a conta proprietária ou a conta da professora. A carteira precisa ter saldo na moeda nativa da rede para pagar o gás.
-
-### Testes e build do frontend
-
-```sh
-# Com pnpm
-pnpm test
-pnpm typecheck
-pnpm build
-
-# Com npm
-npm test
-npm run typecheck
-npm run build
-```
+Testes e build: `pnpm test`, `pnpm typecheck`, `pnpm build` (gera `frontend/dist/`; use um host estático com fallback para `index.html`, para `/admin` funcionar ao recarregar).
 
 ## Segurança e limitações
 
-- O projeto tem finalidade acadêmica e não passou por auditoria de segurança.
-- Toda a autorização efetiva está no contrato. A interface esconde ou desabilita controles apenas como apoio visual; chamadas diretas ao contrato continuam sujeitas às mesmas regras.
-- Não há backend nem banco de dados off-chain: cadastros, saldos, status da votação e histórico de eventos vêm da blockchain.
-- A lista de alunos é definida no deploy. `updateUser` altera apenas codinomes existentes; para incluir novos alunos é necessário atualizar o construtor e reimplantar o contrato ou estender sua implementação.
-- O contrato não expõe um getter com o histórico individual de votos; a interface também não mantém esse histórico. A duplicidade é impedida on-chain e os eventos `VoteCast()` não identificam o votante nem o aluno escolhido.
-- Os eventos não carregam parâmetros; após cada aviso, a interface consulta novamente os valores absolutos de status ou saldos.
-
-## Documentação relacionada
-
-- [`contracts/Turing.sol`](contracts/Turing.sol) — implementação e regras do contrato;
-- [`contracts/Turing.t.sol`](contracts/Turing.t.sol) — testes da votação e das permissões;
-- [`frontend/README.md`](frontend/README.md) — arquitetura da interface, sincronização por eventos e variáveis de ambiente;
-- [`frontend/.env.example`](frontend/.env.example) — modelo de configuração do frontend.
+- Projeto acadêmico, sem auditoria.
+- A autorização real está no contrato; a interface apenas esconde controles.
+- Sem backend: cadastros, saldos e status vêm da blockchain.
+- A lista de alunos é fixada no construtor; `updateUser` só altera codinomes existentes; o histórico de votos é vinculado ao codinome, então continua válido após a troca de endereço.
+- Não há getter do histórico de votos, e os eventos não têm parâmetros: a interface relê os valores absolutos após cada aviso.

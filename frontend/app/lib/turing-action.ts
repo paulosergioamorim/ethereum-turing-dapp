@@ -1,8 +1,22 @@
-import { parseQuantity, sameAddress, type Action, type Snapshot } from "./turing";
+import { isAddress, ZeroAddress } from "ethers";
+import {
+  parseQuantity,
+  sameAddress,
+  type Action,
+  type Snapshot,
+} from "./turing";
 
 /** Validação local; as permissões efetivas continuam no contrato. */
 export function validateTuringAction({
-  action, name, amount, readyToWrite, hasProvider, isAdmin, username, snapshot, address,
+  action,
+  name,
+  amount,
+  readyToWrite,
+  hasProvider,
+  isAdmin,
+  username,
+  snapshot,
+  address,
 }: {
   action: Action;
   name?: string;
@@ -34,7 +48,18 @@ export function validateTuringAction({
     if (!student) throw new Error("Selecione um codinome de aluno válido.");
     if (action === "vote" && sameAddress(address, student.address))
       throw new Error("Não é permitido votar em si mesmo.");
-    quantity = parseQuantity(amount ?? "", action);
+    quantity = parseQuantity(amount ?? "", action, snapshot!.decimals);
+  }
+  if (action === "updateUser") {
+    if (!snapshot!.students.some((s) => s.name === name))
+      throw new Error("Selecione um codinome de aluno válido.");
+    const next = (amount ?? "").trim();
+    if (!isAddress(next) || next === ZeroAddress)
+      throw new Error("Informe um endereço Ethereum válido.");
+    const taken =
+      sameAddress(next, snapshot!.teacher) ||
+      snapshot!.students.some((s) => sameAddress(s.address, next));
+    if (taken) throw new Error("Este endereço já pertence a outro usuário.");
   }
   return quantity;
 }

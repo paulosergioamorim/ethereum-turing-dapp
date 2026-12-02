@@ -9,8 +9,7 @@ export default function formatStaged(files) {
     return (
       !path.startsWith("../") &&
       !path.startsWith("app/components/ui/") &&
-      !path.startsWith(".react-router/") &&
-      !path.startsWith("build/") &&
+      !path.startsWith("dist/") &&
       !path.startsWith(".fallow/") &&
       path !== "pnpm-lock.yaml" &&
       /\.(?:[cm]?[jt]sx?|jsonc?|css|md|ya?ml)$/.test(path)

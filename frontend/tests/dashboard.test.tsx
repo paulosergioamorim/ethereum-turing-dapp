@@ -55,6 +55,7 @@ beforeEach(() => {
         { name: "carol", address: "0xc", balance: 1n },
       ],
       votingEnabled: true,
+      decimals: 1,
       block: 1,
       updatedAt: new Date(),
     },

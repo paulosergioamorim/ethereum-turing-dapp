@@ -2,12 +2,10 @@ import { sortByName } from "~/lib/natural-order";
 /** Composição global: providers, navegação, avisos persistentes e um único Toaster. */
 import {
   isRouteErrorResponse,
-  Links,
-  Meta,
   NavLink,
   Outlet,
-  Scripts,
   ScrollRestoration,
+  useRouteError,
 } from "react-router";
 import {
   ArrowUpRight,
@@ -17,8 +15,6 @@ import {
   ShieldCheck,
   Wallet,
 } from "lucide-react";
-import type { Route } from "./+types/root";
-import "./app.css";
 import { EthereumProvider, useEthereum } from "~/components/EthereumContext";
 import { TuringProvider, useTuring } from "~/components/TuringContext";
 import { VotingStatus } from "~/components/voting-status";
@@ -40,10 +36,6 @@ import {
   sameAddress,
   shortAddress,
 } from "~/lib/turing";
-
-export const links: Route.LinksFunction = () => [
-  { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-];
 
 function Navbar() {
   const { connect, reconnect, accounts, address, connecting, selectAccount } =
@@ -240,25 +232,6 @@ function Notices() {
   );
 }
 
-/** Documento HTML compartilhado entre SSR e hidratação do React Router. */
-export function Layout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="pt-BR">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <Meta />
-        <Links />
-      </head>
-      <body>
-        {children}
-        <ScrollRestoration />
-        <Scripts />
-      </body>
-    </html>
-  );
-}
-
 export default function App() {
   // TuringProvider consome a carteira: esta ordem de aninhamento é necessária.
   // Ambos ficam acima do Outlet; mudar de página não reinstala toda a conexão.
@@ -272,6 +245,7 @@ export default function App() {
           <Outlet />
         </main>
         <Toaster />
+        <ScrollRestoration />
         <footer className="page-container mt-6 flex flex-col justify-between gap-3 border-t py-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
           <span className="flex items-center gap-2">
             <Coins className="size-4" /> Turing · Reconhecimento que circula.
@@ -304,8 +278,19 @@ export default function App() {
 }
 
 /** Falhas de renderização/rota; erros de RPC e transações são tratados nos contextos. */
-export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  const missing = isRouteErrorResponse(error) && error.status === 404;
+export function RootErrorBoundary() {
+  const error = useRouteError();
+  return (
+    <ErrorPage missing={isRouteErrorResponse(error) && error.status === 404} />
+  );
+}
+
+/** Rota coringa: renderizada dentro do layout para URLs desconhecidas. */
+export function NotFound() {
+  return <ErrorPage missing />;
+}
+
+function ErrorPage({ missing }: { missing: boolean }) {
   return (
     <main className="page-container py-20">
       <h1 className="text-3xl font-semibold">
@@ -318,7 +303,10 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
           ? "Confira o endereço ou volte para a votação."
           : "Recarregue a página para tentar novamente."}
       </p>
-      <a href="/" className="mt-6 inline-block text-primary underline">
+      <a
+        href={import.meta.env.BASE_URL}
+        className="mt-6 inline-block text-primary underline"
+      >
         Voltar para o início
       </a>
     </main>

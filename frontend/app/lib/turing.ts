@@ -21,6 +21,7 @@ export const TURING_ABI = [
   "function decimals() view returns (uint8)",
   "function vote(string username, uint256 turings)",
   "function issueToken(string username, uint256 turings)",
+  "function updateUser(string username, address addr)",
   "function votingOn()",
   "function votingOff()",
   "event VotingChanged()",
@@ -30,6 +31,7 @@ export const TURING_ABI = [
   "error InvalidTuringQuantity()",
   "error VotingHasClosed()",
   "error DuplicatedVote()",
+  "error AddressAlreadyTaken()",
   "error SelfVote()",
   "error VoteForTeacher()",
 ] as const;
@@ -64,7 +66,7 @@ export const configurationError =
       ? "Configure VITE_WS_RPC_URL com um endereço ws:// ou wss://."
       : "";
 
-/** Codinome, endereço atual e saldo inteiro em Turings; não é saldo de ETH para gás. */
+/** Codinome, endereço atual e saldo em unidades do token (10^-decimals Turing); não é saldo de ETH para gás. */
 export type Student = { name: string; address: string; balance: bigint };
 /** Estado compartilhado, iniciado por leitura completa e atualizado por leituras parciais. */
 export type Snapshot = {
@@ -76,12 +78,15 @@ export type Snapshot = {
   /** Endereço da professora, resolvido por users(teacherName). */
   teacher: string;
   votingEnabled: boolean;
+  /** Casas decimais do token, lidas de decimals() no contrato. */
+  decimals: number;
   /** Bloco mais recente aplicado; campos não afetados conservam seus valores anteriores. */
   block: number;
   /** Horário local em que a leitura terminou; não é o timestamp do bloco. */
   updatedAt: Date;
 };
-export type Action = "vote" | "issueToken" | "votingOn" | "votingOff";
+export type Action =
+  "vote" | "issueToken" | "updateUser" | "votingOn" | "votingOff";
 
 /** Compara identidade ignorando checksum/capitalização; duas strings vazias não identificam conta. */
 export function sameAddress(a: string, b: string) {
@@ -91,8 +96,21 @@ export function sameAddress(a: string, b: string) {
 export function shortAddress(address: string) {
   return `${address.slice(0, 6)}...${address.slice(-4)}`;
 }
-export function formatTurings(value: bigint) {
-  return new Intl.NumberFormat("pt-BR").format(value);
+/** Limite de unidades por voto, regra do contrato (1 a 20 unidades), independente de decimals. */
+export const MAX_VOTE_UNITS = 20n;
+/** Texto decimal com ponto (ex.: "1.5") para unidades do contrato, sem perder precisão. */
+export function unitsToText(value: bigint, decimals: number) {
+  if (decimals === 0) return value.toString();
+  const scale = 10n ** BigInt(decimals);
+  return `${value / scale}.${(value % scale).toString().padStart(decimals, "0")}`;
+}
+/** Formata unidades com os decimais lidos do contrato, sem perder precisão bigint. */
+export function formatTurings(value: bigint, decimals: number) {
+  const scale = 10n ** BigInt(decimals);
+  const integer = new Intl.NumberFormat("pt-BR").format(value / scale);
+  return decimals === 0
+    ? integer
+    : `${integer},${(value % scale).toString().padStart(decimals, "0")}`;
 }
 
 export function sortRanking(students: Student[]) {
@@ -106,14 +124,32 @@ export function sortRanking(students: Student[]) {
   );
 }
 
-/** Converte o texto do campo em uint256 inteiro, sem parseFloat, Number ou parseEther. */
-export function parseQuantity(value: string, action: "vote" | "issueToken") {
-  if (!/^\d+$/.test(value))
-    throw new Error("Informe uma quantidade inteira e positiva de Turings.");
-  const quantity = BigInt(value);
+/**
+ * Converte o texto do campo (ex.: "1,5" ou "0.1") em unidades uint256, conforme os
+ * decimais lidos do contrato, sem parseFloat, Number ou parseEther.
+ */
+export function parseQuantity(
+  value: string,
+  action: "vote" | "issueToken",
+  decimals: number,
+) {
+  const match = new RegExp(
+    `^(\\d+)(?:[.,](\\d{1,${Math.max(decimals, 1)}}))?$`,
+  ).exec(value);
+  if (!match || (decimals === 0 && match[2] !== undefined))
+    throw new Error(
+      decimals === 0
+        ? "Informe uma quantidade inteira e positiva de Turings."
+        : `Informe uma quantidade positiva de Turings com no máximo ${decimals} casa(s) decimal(is).`,
+    );
+  const quantity =
+    BigInt(match[1]) * 10n ** BigInt(decimals) +
+    BigInt((match[2] ?? "").padEnd(decimals, "0") || "0");
   if (quantity < 1n) throw new Error("A quantidade deve ser maior que zero.");
-  if (action === "vote" && quantity > 2n)
-    throw new Error("Cada voto pode distribuir no máximo 2 Turings.");
+  if (action === "vote" && quantity > MAX_VOTE_UNITS)
+    throw new Error(
+      `Cada voto pode distribuir de ${formatTurings(1n, decimals)} a ${formatTurings(MAX_VOTE_UNITS, decimals)} Turings.`,
+    );
   if (quantity >= 2n ** 256n)
     throw new Error("A quantidade ultrapassa o limite do contrato.");
   return quantity;
@@ -160,10 +196,8 @@ export async function readSnapshot(
       readValidUsernames(contract, block),
       contract.voting(overrides) as Promise<boolean>,
     ]);
-  if (decimals !== 0n)
-    throw new Error(
-      "O contrato configurado não utiliza Turings inteiros (decimals = 0).",
-    );
+  if (decimals > 18n)
+    throw new Error("O contrato configurado informa decimals inválido.");
   // Os codinomes são descobertos na cadeia; users fornece seus endereços atuais.
   // A professora mantém suas permissões, mas não participa dos seletores nem do ranking.
   const [teacher, accounts] = await Promise.all([
@@ -194,6 +228,7 @@ export async function readSnapshot(
     owner,
     teacherName,
     teacher,
+    decimals: Number(decimals),
     students: sortRanking(students),
     votingEnabled,
     block,
@@ -204,10 +239,13 @@ export async function readSnapshot(
 const errorMessages: Record<string, string> = {
   Forbidden: "Esta ação é exclusiva do proprietário e da professora.",
   Unauthorized: "A carteira ou o codinome não está registrado no contrato.",
-  InvalidTuringQuantity: "Cada voto pode distribuir no máximo 2 Turings.",
+  InvalidTuringQuantity:
+    "Quantidade de Turings fora do intervalo permitido para um voto.",
   VotingHasClosed:
     "A votação está encerrada. Aguarde a reabertura por um superusuário.",
   DuplicatedVote: "Você já votou neste aluno. Escolha outro codinome.",
+  AddressAlreadyTaken:
+    "Este endereço é inválido ou já pertence a outro usuário.",
   SelfVote: "Não é permitido votar em si mesmo.",
   VoteForTeacher: "Não é permitido votar na professora.",
 };

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+// Author: Paulo S. A. Mônico
+pragma solidity ^0.8.28;
+
 import { Test } from "forge-std/Test.sol";
 import { Turing } from "./Turing.sol";
 
@@ -59,26 +63,17 @@ contract TuringTest is Test {
         turing.vote("guestAddr", 2);
     }
 
-    function test_ShouldMintOneTuringAfter10Votes() public {
-        if (turing.validUsernames().length <= 11) {
-            return;
-        }
-
+    function test_ShouldMintZeroDotOneTuringAfterVote() public {
         assertEq(turing.balanceOf(user1Addr), 0, "balance should be 0");
-
         vm.startPrank(user1Addr);
-
-        for (uint256 i = 2; i <= 11; i++) {
-            turing.vote(turing.validUsernames()[i], 1);
-        }
-
-        assertEq(turing.balanceOf(user1Addr), 1, "balance should be 1 after 10 votes");
+        turing.vote(username2, 20);
+        assertEq(turing.balanceOf(user1Addr), 1, "balance should be 1 after one vote");
     }
 
-    function test_ShouldRevertWithInvalidTuringsMoreThan2() public {
+    function test_ShouldRevertWithInvalidTuringsMoreThan20() public {
         vm.expectRevert("InvalidTuringQuantity()");
         vm.prank(user1Addr);
-        turing.vote(username2, 3);
+        turing.vote(username2, 21);
     }
 
     function test_ShouldRevertWithInvalidTuringsMint0() public {
@@ -138,6 +133,51 @@ contract TuringTest is Test {
         assertEq(turing.addresses(user1Addr), "", "Should invalided old address");
         assertEq(turing.users(username1), guestAddr, "Should update user address");
         assertEq(turing.addresses(guestAddr), username1, "Should update inverted table");
+    }
+
+    function test_ShouldKeepBalanceAfterUpdateUser() public {
+        vm.startPrank(teacherAddr);
+        turing.issueToken(username1, 10);
+        assertEq(turing.balanceOf(user1Addr), 10, "balance should be 10 before update");
+
+        turing.updateUser(username1, guestAddr);
+
+        assertEq(turing.balanceOf(user1Addr), 0, "old address should be emptied");
+        assertEq(turing.balanceOf(guestAddr), 10, "new address should receive balance");
+    }
+
+    function test_ShouldRevertUpdateUserWithTakenAddress() public {
+        address takenAddr = turing.users(username2);
+        vm.expectRevert("AddressAlreadyTaken()");
+        vm.prank(teacherAddr);
+        turing.updateUser(username1, takenAddr);
+    }
+
+    function test_ShouldRevertUpdateUserWithZeroAddress() public {
+        vm.expectRevert("AddressAlreadyTaken()");
+        vm.prank(teacherAddr);
+        turing.updateUser(username1, address(0));
+    }
+
+    function test_ShouldKeepVoteHistoryAfterUpdateUser() public {
+        vm.prank(user1Addr);
+        turing.vote(username2, 1);
+
+        vm.prank(teacherAddr);
+        turing.updateUser(username1, guestAddr);
+
+        vm.expectRevert("DuplicatedVote()");
+        vm.prank(guestAddr);
+        turing.vote(username2, 1);
+    }
+
+    function test_ShouldRejectOldAddressAfterUpdateUser() public {
+        vm.prank(teacherAddr);
+        turing.updateUser(username1, guestAddr);
+
+        vm.expectRevert("Unauthorized(\"Invalid tx caller\")");
+        vm.prank(user1Addr);
+        turing.vote(username2, 1);
     }
 
     function test_ShouldRevertVoteForTeacher() public {
