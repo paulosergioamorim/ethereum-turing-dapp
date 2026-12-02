@@ -28,10 +28,10 @@ O voto **não debita** o votante: ele emite novos Turings ao projeto. O contrato
 | `vote(username, turings)` | Aluno | Credita Turings; valida voto único, em si mesmo e na professora. |
 | `issueToken(username, turings)` | Proprietário/professora | Emite Turings a um aluno. |
 | `votingOn()` / `votingOff()` | Proprietário/professora | Abre/encerra a votação (`VotingChanged()`). |
-| `updateUser(username, addr)` | Proprietário/professora | Atualiza o endereço de um codinome existente. |
+| `updateUser(username, addr)` | Proprietário/professora | Troca o endereço de um codinome existente e transfere o saldo atual de Turings ao novo endereço. Reverte com `AddressAlreadyTaken` se o endereço for zero ou já pertencer a outro codinome. |
 | `validUsernames()`, `users()`, `addresses()`, `voting()`, `owner()`, `teacher()` | Público | Consultas. |
 
-Eventos: `VotingChanged()` e `VoteCast()`. Erros: `Forbidden`, `Unauthorized`, `InvalidTuringQuantity`, `VotingHasClosed`, `DuplicatedVote`, `SelfVote`, `VoteForTeacher`.
+Eventos: `VotingChanged()` e `VoteCast()`. Erros: `Forbidden`, `Unauthorized`, `InvalidTuringQuantity`, `VotingHasClosed`, `DuplicatedVote`, `AddressAlreadyTaken`, `SelfVote`, `VoteForTeacher`.
 
 O construtor define o deployer como `owner`, cadastra a professora (`roberta`) e 19 codinomes de exemplo (contas do Hardhat) e abre a votação. Para uma turma real, revise os cadastros antes do deploy.
 
@@ -110,5 +110,5 @@ Testes e build: `pnpm test`, `pnpm typecheck`, `pnpm build` (gera `frontend/dist
 - Projeto acadêmico, sem auditoria.
 - A autorização real está no contrato; a interface apenas esconde controles.
 - Sem backend: cadastros, saldos e status vêm da blockchain.
-- A lista de alunos é fixada no construtor; `updateUser` só altera codinomes existentes.
+- A lista de alunos é fixada no construtor; `updateUser` só altera codinomes existentes; o histórico de votos é vinculado ao codinome, então continua válido após a troca de endereço.
 - Não há getter do histórico de votos, e os eventos não têm parâmetros: a interface relê os valores absolutos após cada aviso.
