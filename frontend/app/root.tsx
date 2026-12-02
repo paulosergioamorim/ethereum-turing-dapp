@@ -303,7 +303,10 @@ function ErrorPage({ missing }: { missing: boolean }) {
           ? "Confira o endereço ou volte para a votação."
           : "Recarregue a página para tentar novamente."}
       </p>
-      <a href="/" className="mt-6 inline-block text-primary underline">
+      <a
+        href={import.meta.env.BASE_URL}
+        className="mt-6 inline-block text-primary underline"
+      >
         Voltar para o início
       </a>
     </main>
