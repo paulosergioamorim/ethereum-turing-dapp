@@ -167,6 +167,7 @@ export function ParticipationNotice() {
 
 export { Ranking } from "./ranking";
 export { TuringForm } from "./turing-form";
+export { UpdateUserForm } from "./update-user-form";
 
 /** Só envia comandos; o estado exibido volta da cadeia pelo mesmo snapshot global. */
 export function VotingControls() {

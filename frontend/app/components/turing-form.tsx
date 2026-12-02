@@ -33,7 +33,7 @@ import {
   type Student,
 } from "~/lib/turing";
 type FormState = ReturnType<typeof useTuring>;
-type FieldProps = {
+export type FieldProps = {
   id: string;
   vote: boolean;
   disabled: boolean;
@@ -142,7 +142,7 @@ function FormHeading({ vote }: { vote: boolean }) {
     </CardHeader>
   );
 }
-function StudentField({
+export function StudentField({
   id,
   students,
   snapshot,

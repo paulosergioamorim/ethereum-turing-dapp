@@ -52,10 +52,12 @@ export function synchronizeTuring(
   // Assina apenas os sinais da aplicação, sem consumir eventos ERC-20 Transfer.
   const filter: EventFilter = {
     address,
-    topics: [[
-      contract.interface.getEvent("VotingChanged")!.topicHash,
-      contract.interface.getEvent("VoteCast")!.topicHash,
-    ]],
+    topics: [
+      [
+        contract.interface.getEvent("VotingChanged")!.topicHash,
+        contract.interface.getEvent("VoteCast")!.topicHash,
+      ],
+    ],
   };
   let current: Snapshot | null = null;
   // Atribuímos valores absolutos. Vários logs/recibos do mesmo bloco não somam saldos.
@@ -86,11 +88,15 @@ export function synchronizeTuring(
       const [kind, eventFilter] = payload.params;
       // O ethers pode normalizar um único endereço para um array no filtro RPC.
       const addresses = Array.isArray(eventFilter?.address)
-        ? eventFilter.address as unknown[]
+        ? (eventFilter.address as unknown[])
         : [eventFilter?.address];
-      if (kind === "logs" && addresses.some((candidate) =>
-        typeof candidate === "string" && sameAddress(candidate, address),
-      )) {
+      if (
+        kind === "logs" &&
+        addresses.some(
+          (candidate) =>
+            typeof candidate === "string" && sameAddress(candidate, address),
+        )
+      ) {
         subscriptionRequests.add(payload.id);
       }
     }
@@ -120,11 +126,16 @@ export function synchronizeTuring(
         } else {
           reportConnection(
             false,
-            new Error("O nó não retornou um identificador válido para a assinatura de eventos."),
+            new Error(
+              "O nó não retornou um identificador válido para a assinatura de eventos.",
+            ),
           );
         }
       }
-    } else if (event.action === "receiveRpcError" && subscriptionRequests.size > 0) {
+    } else if (
+      event.action === "receiveRpcError" &&
+      subscriptionRequests.size > 0
+    ) {
       subscriptionRequests.clear();
       reportConnection(false, event.error);
     }
@@ -135,10 +146,13 @@ export function synchronizeTuring(
   function request(update: Update, block = 0): Promise<void> {
     if (!active) return Promise.resolve();
     // Uma leitura no bloco já inclui todas as transações desse bloco.
-    if (block > 0 && current && (
-      update === "voting" && votingBlock >= block ||
-      update === "balances" && balancesBlock >= block
-    )) return Promise.resolve();
+    if (
+      block > 0 &&
+      current &&
+      ((update === "voting" && votingBlock >= block) ||
+        (update === "balances" && balancesBlock >= block))
+    )
+      return Promise.resolve();
     minimumBlock = Math.max(minimumBlock, block);
     pending.add(update);
     // Novos eventos durante uma leitura acrescentam suas partes a pending.
@@ -154,17 +168,30 @@ export function synchronizeTuring(
           pending.clear();
           try {
             if (!current || updates.has("all")) {
-              current = await readSnapshot(provider, address, chainId, minimumBlock);
+              current = await readSnapshot(
+                provider,
+                address,
+                chainId,
+                minimumBlock,
+              );
               votingBlock = balancesBlock = current.block;
             } else {
               const blockTag = Math.max(
-                await provider.getBlockNumber(), minimumBlock, current.block,
+                await provider.getBlockNumber(),
+                minimumBlock,
+                current.block,
               );
-              const readVoting = updates.has("voting") && votingBlock < blockTag;
-              const readBalances = updates.has("balances") && balancesBlock < blockTag;
+              const readVoting =
+                updates.has("voting") && votingBlock < blockTag;
+              const readBalances =
+                updates.has("balances") && balancesBlock < blockTag;
               if (!readVoting && !readBalances) continue;
               current = await readPartialSnapshot(
-                contract, current, blockTag, readVoting, readBalances,
+                contract,
+                current,
+                blockTag,
+                readVoting,
+                readBalances,
               );
               if (readVoting) votingBlock = blockTag;
               if (readBalances) balancesBlock = blockTag;
@@ -184,7 +211,8 @@ export function synchronizeTuring(
   }
 
   function refresh(block = 0, action?: Action): Promise<void> {
-    if (!action) return request("all", block);
+    // updateUser muda o endereço cadastrado; saldos parciais usariam a lista antiga.
+    if (!action || action === "updateUser") return request("all", block);
     return request(
       action === "votingOn" || action === "votingOff" ? "voting" : "balances",
       block,
@@ -196,7 +224,8 @@ export function synchronizeTuring(
     if (!active) return;
     try {
       const event = contract.interface.parseLog(log);
-      if (event?.name === "VotingChanged") void request("voting", log.blockNumber);
+      if (event?.name === "VotingChanged")
+        void request("voting", log.blockNumber);
       else if (event?.name === "VoteCast") {
         void request("balances", log.blockNumber);
       }
@@ -222,10 +251,16 @@ export function synchronizeTuring(
         if (!active) return;
         await provider.on("error", onProviderError);
         if (!active) return;
-        subscriptionTimer = setTimeout(() => reportConnection(
-          false,
-          new Error("O nó não confirmou a assinatura de eventos. Tente novamente para reconectar."),
-        ), 10_000);
+        subscriptionTimer = setTimeout(
+          () =>
+            reportConnection(
+              false,
+              new Error(
+                "O nó não confirmou a assinatura de eventos. Tente novamente para reconectar.",
+              ),
+            ),
+          10_000,
+        );
         // Filtro por endereço e tópicos: somente VotingChanged() e VoteCast().
         await provider.on(filter, onEvent);
       }
@@ -258,18 +293,25 @@ export function synchronizeTuring(
 }
 
 async function readPartialSnapshot(
-  contract: Contract, current: Snapshot, blockTag: number,
-  readVoting: boolean, readBalances: boolean,
+  contract: Contract,
+  current: Snapshot,
+  blockTag: number,
+  readVoting: boolean,
+  readBalances: boolean,
 ): Promise<Snapshot> {
   const [votingEnabled, students] = await Promise.all([
     readVoting
-      ? contract.voting({ blockTag }) as Promise<boolean>
+      ? (contract.voting({ blockTag }) as Promise<boolean>)
       : current.votingEnabled,
     readBalances
-      ? Promise.all(current.students.map(async (student) => ({
-          ...student,
-          balance: await contract.balanceOf(student.address, { blockTag }) as bigint,
-        })))
+      ? Promise.all(
+          current.students.map(async (student) => ({
+            ...student,
+            balance: (await contract.balanceOf(student.address, {
+              blockTag,
+            })) as bigint,
+          })),
+        )
       : current.students,
   ]);
   return {

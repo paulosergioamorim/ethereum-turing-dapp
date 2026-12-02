@@ -1,6 +1,7 @@
 import {
   Contract,
   type BrowserProvider,
+  getAddress,
   type ContractTransactionResponse,
 } from "ethers";
 import { useEffect, useRef, useState } from "react";
@@ -89,6 +90,7 @@ export function useTuringTransaction({
         action,
         name,
         quantity,
+        amount,
         () => currentSession === session.current,
       );
       hash = tx.hash;
@@ -138,6 +140,7 @@ async function sendTransaction(
   action: Action,
   name: string | undefined,
   quantity: bigint | undefined,
+  amount: string | undefined,
   isCurrent: () => boolean,
 ): Promise<ContractTransactionResponse> {
   // Confere novamente permissões e rede no provider real antes de obter o signer.
@@ -159,7 +162,13 @@ async function sendTransaction(
       "A carteira mudou. Revise a conta e a rede e tente novamente.",
     );
   const contract = new Contract(config.address, TURING_ABI, signer);
-  const args = quantity === undefined ? [] : [name, quantity];
+  // Em updateUser, o terceiro argumento de execute é o novo endereço (já validado).
+  const args =
+    action === "updateUser"
+      ? [name, getAddress((amount ?? "").trim())]
+      : quantity === undefined
+        ? []
+        : [name, quantity];
   // O retorno contém o hash de envio; ainda não significa execução bem-sucedida.
   return (await contract[action](...args)) as ContractTransactionResponse;
 }

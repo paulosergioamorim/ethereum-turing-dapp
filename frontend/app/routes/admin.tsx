@@ -5,6 +5,7 @@ import {
   Ranking,
   Stats,
   TuringForm,
+  UpdateUserForm,
   VotingControls,
 } from "~/components/dashboard";
 
@@ -16,7 +17,7 @@ export default function Admin() {
       <title>Turing · Administração</title>
       <meta
         name="description"
-        content="Emita Turings e gerencie a votação da turma."
+        content="Emita Turings, atualize endereços e gerencie a votação da turma."
       />
       <div className="space-y-7">
         <PageHeading admin />
@@ -26,6 +27,7 @@ export default function Admin() {
         <div className="grid items-start gap-6 md:grid-cols-2">
           <TuringForm mode="vote" />
           <TuringForm mode="issueToken" />
+          <UpdateUserForm />
         </div>
         <Ranking />
       </div>

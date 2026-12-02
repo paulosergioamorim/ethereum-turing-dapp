@@ -135,6 +135,51 @@ contract TuringTest is Test {
         assertEq(turing.addresses(guestAddr), username1, "Should update inverted table");
     }
 
+    function test_ShouldKeepBalanceAfterUpdateUser() public {
+        vm.startPrank(teacherAddr);
+        turing.issueToken(username1, 10);
+        assertEq(turing.balanceOf(user1Addr), 10, "balance should be 10 before update");
+
+        turing.updateUser(username1, guestAddr);
+
+        assertEq(turing.balanceOf(user1Addr), 0, "old address should be emptied");
+        assertEq(turing.balanceOf(guestAddr), 10, "new address should receive balance");
+    }
+
+    function test_ShouldRevertUpdateUserWithTakenAddress() public {
+        address takenAddr = turing.users(username2);
+        vm.expectRevert("AddressAlreadyTaken()");
+        vm.prank(teacherAddr);
+        turing.updateUser(username1, takenAddr);
+    }
+
+    function test_ShouldRevertUpdateUserWithZeroAddress() public {
+        vm.expectRevert("AddressAlreadyTaken()");
+        vm.prank(teacherAddr);
+        turing.updateUser(username1, address(0));
+    }
+
+    function test_ShouldKeepVoteHistoryAfterUpdateUser() public {
+        vm.prank(user1Addr);
+        turing.vote(username2, 1);
+
+        vm.prank(teacherAddr);
+        turing.updateUser(username1, guestAddr);
+
+        vm.expectRevert("DuplicatedVote()");
+        vm.prank(guestAddr);
+        turing.vote(username2, 1);
+    }
+
+    function test_ShouldRejectOldAddressAfterUpdateUser() public {
+        vm.prank(teacherAddr);
+        turing.updateUser(username1, guestAddr);
+
+        vm.expectRevert("Unauthorized(\"Invalid tx caller\")");
+        vm.prank(user1Addr);
+        turing.vote(username2, 1);
+    }
+
     function test_ShouldRevertVoteForTeacher() public {
         vm.startPrank(user1Addr);
         string memory teacher = turing.teacher();

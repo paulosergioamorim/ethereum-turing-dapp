@@ -21,6 +21,7 @@ export const TURING_ABI = [
   "function decimals() view returns (uint8)",
   "function vote(string username, uint256 turings)",
   "function issueToken(string username, uint256 turings)",
+  "function updateUser(string username, address addr)",
   "function votingOn()",
   "function votingOff()",
   "event VotingChanged()",
@@ -30,6 +31,7 @@ export const TURING_ABI = [
   "error InvalidTuringQuantity()",
   "error VotingHasClosed()",
   "error DuplicatedVote()",
+  "error AddressAlreadyTaken()",
   "error SelfVote()",
   "error VoteForTeacher()",
 ] as const;
@@ -83,7 +85,8 @@ export type Snapshot = {
   /** Horário local em que a leitura terminou; não é o timestamp do bloco. */
   updatedAt: Date;
 };
-export type Action = "vote" | "issueToken" | "votingOn" | "votingOff";
+export type Action =
+  "vote" | "issueToken" | "updateUser" | "votingOn" | "votingOff";
 
 /** Compara identidade ignorando checksum/capitalização; duas strings vazias não identificam conta. */
 export function sameAddress(a: string, b: string) {
@@ -241,6 +244,8 @@ const errorMessages: Record<string, string> = {
   VotingHasClosed:
     "A votação está encerrada. Aguarde a reabertura por um superusuário.",
   DuplicatedVote: "Você já votou neste aluno. Escolha outro codinome.",
+  AddressAlreadyTaken:
+    "Este endereço é inválido ou já pertence a outro usuário.",
   SelfVote: "Não é permitido votar em si mesmo.",
   VoteForTeacher: "Não é permitido votar na professora.",
 };

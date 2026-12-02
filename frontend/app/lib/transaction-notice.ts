@@ -4,6 +4,8 @@ type NoticeId = string | number | undefined;
 const messages: Record<Action, string> = {
   vote: "Voto confirmado! O ranking será atualizado.",
   issueToken: "Emissão confirmada! O ranking será atualizado.",
+  updateUser:
+    "Endereço atualizado! O saldo foi transferido para a nova carteira.",
   votingOn: "Abertura da votação confirmada.",
   votingOff: "Encerramento da votação confirmado.",
 };
@@ -12,6 +14,7 @@ export const transactionNotice = {
     const signingMessages: Record<Action, string> = {
       vote: "Confirme o voto na carteira.",
       issueToken: "Confirme a emissão na carteira.",
+      updateUser: "Confirme a troca de endereço na carteira.",
       votingOn: "Confirme a abertura da votação na carteira.",
       votingOff: "Confirme o encerramento da votação na carteira.",
     };
@@ -19,7 +22,9 @@ export const transactionNotice = {
       description:
         action === "vote" || action === "issueToken"
           ? `Aluno: ${name} · ${amount} Turings`
-          : undefined,
+          : action === "updateUser"
+            ? `Aluno: ${name} · Novo endereço: ${amount}`
+            : undefined,
       duration: Infinity,
       dismissible: false,
     });

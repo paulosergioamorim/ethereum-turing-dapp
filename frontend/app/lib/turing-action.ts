@@ -1,3 +1,4 @@
+import { isAddress, ZeroAddress } from "ethers";
 import {
   parseQuantity,
   sameAddress,
@@ -48,6 +49,17 @@ export function validateTuringAction({
     if (action === "vote" && sameAddress(address, student.address))
       throw new Error("Não é permitido votar em si mesmo.");
     quantity = parseQuantity(amount ?? "", action, snapshot!.decimals);
+  }
+  if (action === "updateUser") {
+    if (!snapshot!.students.some((s) => s.name === name))
+      throw new Error("Selecione um codinome de aluno válido.");
+    const next = (amount ?? "").trim();
+    if (!isAddress(next) || next === ZeroAddress)
+      throw new Error("Informe um endereço Ethereum válido.");
+    const taken =
+      sameAddress(next, snapshot!.teacher) ||
+      snapshot!.students.some((s) => sameAddress(s.address, next));
+    if (taken) throw new Error("Este endereço já pertence a outro usuário.");
   }
   return quantity;
 }

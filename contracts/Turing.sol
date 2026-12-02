@@ -14,13 +14,14 @@ contract Turing is ERC20 {
     string[] private _validUsernames;
     mapping(string => address) public users;
     mapping(address => string) public addresses;
-    mapping(address => mapping(address => bool)) private hasVote;
+    mapping(string => mapping(string => bool)) private hasVote;
 
     error Forbidden();
     error Unauthorized(string detail);
     error InvalidTuringQuantity();
     error VotingHasClosed();
     error DuplicatedVote();
+    error AddressAlreadyTaken();
     error SelfVote();
     error VoteForTeacher();
     event VotingChanged();
@@ -91,9 +92,20 @@ contract Turing is ERC20 {
         string calldata username,
         address addr
     ) public adminGuard usernameGuard(username) {
-        delete addresses[users[username]];
+        if (addr == address(0) || !addresses[addr].equal("")) {
+            revert AddressAlreadyTaken();
+        }
+
+        address old = users[username];
+        uint256 balance = balanceOf(old);
+
+        delete addresses[old];
         users[username] = addr;
         addresses[addr] = username;
+
+        if (balance > 0) {
+            _transfer(old, addr, balance);
+        }
     }
 
     function votingOn() public adminGuard {
@@ -132,24 +144,24 @@ contract Turing is ERC20 {
             revert InvalidTuringQuantity();
         }
 
-        address user = users[username];
+        string storage voter = addresses[msg.sender];
 
-        if (msg.sender == user) {
+        if (voter.equal(username)) {
             revert SelfVote();
         }
 
-        if (user == users[teacher]) {
+        if (username.equal(teacher)) {
             revert VoteForTeacher();
         }
 
-        if (hasVote[msg.sender][user]) {
+        if (hasVote[voter][username]) {
             revert DuplicatedVote();
         }
 
-        _mint(user, turings);
+        _mint(users[username], turings);
         // mint 0.1 Turing to tx caller
         _mint(msg.sender, 1);
-        hasVote[msg.sender][user] = true;
+        hasVote[voter][username] = true;
         emit VoteCast();
     }
 }

@@ -43,6 +43,7 @@ type TuringState = {
   execute: (
     action: Action,
     name?: string,
+    /** Quantidade em Turings; em updateUser, o novo endereço. */
     quantity?: string,
   ) => Promise<boolean>;
 };
