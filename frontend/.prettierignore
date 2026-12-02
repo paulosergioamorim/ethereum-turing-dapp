@@ -1,5 +1,4 @@
 app/components/ui/
-.react-router/
-build/
+dist/
 .fallow/
 pnpm-lock.yaml

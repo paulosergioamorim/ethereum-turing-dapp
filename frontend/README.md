@@ -1,6 +1,6 @@
 # Frontend Turing
 
-Duas páginas em React, React Router, TypeScript, Tailwind CSS e shadcn/ui, conectadas ao contrato `contracts/Turing.sol` com ethers v6.
+Duas páginas de uma SPA em React, Vite, React Router (modo biblioteca), TypeScript, Tailwind CSS e shadcn/ui, conectadas ao contrato `contracts/Turing.sol` com ethers v6.
 
 - `/`: votação para usuários registrados e ranking dos alunos.
 - `/admin`: votação, emissão de Turings e abertura/encerramento da votação. A interface reconhece a carteira retornada por `owner()` ou pelo endereço associado ao codinome retornado por `teacher()`.
@@ -36,24 +36,27 @@ Todas as variáveis `VITE_*` são públicas; não coloque chaves privadas nelas.
 pnpm dev
 ```
 
-Abra o endereço indicado pelo Vite e conecte uma carteira Ethereum, como a MetaMask. Para votar, use uma conta registrada; para emitir Turings, use a conta proprietária ou da professora. A carteira precisa ter saldo na moeda nativa para pagar o gás. Reinicie o servidor após alterar `.env`. Na publicação, configure as variáveis antes de gerar o build.
+Para gerar o build estático use `pnpm build` (saída em `dist/`) e `pnpm preview` para conferi-lo. Na publicação, configure as variáveis antes do build e use um host estático com fallback para `index.html`, senão recarregar `/admin` retorna 404. Para hospedar em subcaminho, defina `base` em `vite.config.ts`.
+
+Abra o endereço indicado pelo Vite e conecte uma carteira Ethereum, como a MetaMask. Para votar, use uma conta registrada; para emitir Turings, use a conta proprietária ou da professora. A carteira precisa ter saldo na moeda nativa para pagar o gás. Reinicie o servidor após alterar `.env`.
 
 ## Mapa do código
 
-| Arquivo | Responsabilidade |
-| --- | --- |
-| [`app/root.tsx`](app/root.tsx) | Monta os providers, navbar, Select de contas, avisos persistentes, rotas e Toaster global. |
-| [`app/components/EthereumContext.tsx`](app/components/EthereumContext.tsx) | Detecta a carteira, obtém contas autorizadas, seleciona o endereço ativo e acompanha mudanças de conta/rede. |
-| [`app/components/TuringContext.tsx`](app/components/TuringContext.tsx) | Escolhe o provider de leitura, publica o estado React, deriva permissões e executa as quatro ações do contrato. |
-| [`app/lib/turing-sync.ts`](app/lib/turing-sync.ts) | Instala a assinatura de logs, confirma sua aceitação, reúne pedidos de atualização e publica novas leituras. |
-| [`app/lib/turing.ts`](app/lib/turing.ts) | Define configuração pública, ABI, descoberta de codinomes na cadeia, leitura do contrato, ordenação, quantidades e tradução dos erros. |
-| [`app/components/dashboard.tsx`](app/components/dashboard.tsx) | Renderiza formulários, ranking, métricas, controles administrativos e guarda visual de acesso. |
-| [`app/components/voting-status.tsx`](app/components/voting-status.tsx) | Mostra o estado da votação a partir do snapshot compartilhado. |
-| [`app/routes/home.tsx`](app/routes/home.tsx), [`app/routes/admin.tsx`](app/routes/admin.tsx) | Compõem as páginas reutilizando os mesmos componentes e contextos. |
-| [`app/components/ui/`](app/components/ui/) | Primitivos visuais shadcn/Base UI. O wrapper Sonner define aparência e posição dos toasts. |
-| [`app/app.css`](app/app.css) | Define tema, tokens semânticos, layout compartilhado, avisos e destaques do ranking. |
+| Arquivo                                                                                      | Responsabilidade                                                                                                                       |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| [`index.html`](index.html), [`app/main.tsx`](app/main.tsx)                                   | Entrada da SPA: monta `createBrowserRouter` com as rotas `/`, `/admin` e o 404.                                                        |
+| [`app/root.tsx`](app/root.tsx)                                                               | Monta os providers, navbar, Select de contas, avisos persistentes, `<Outlet />`, Toaster global e telas de erro/404.                   |
+| [`app/components/EthereumContext.tsx`](app/components/EthereumContext.tsx)                   | Detecta a carteira, obtém contas autorizadas, seleciona o endereço ativo e acompanha mudanças de conta/rede.                           |
+| [`app/components/TuringContext.tsx`](app/components/TuringContext.tsx)                       | Escolhe o provider de leitura, publica o estado React, deriva permissões e executa as quatro ações do contrato.                        |
+| [`app/lib/turing-sync.ts`](app/lib/turing-sync.ts)                                           | Instala a assinatura de logs, confirma sua aceitação, reúne pedidos de atualização e publica novas leituras.                           |
+| [`app/lib/turing.ts`](app/lib/turing.ts)                                                     | Define configuração pública, ABI, descoberta de codinomes na cadeia, leitura do contrato, ordenação, quantidades e tradução dos erros. |
+| [`app/components/dashboard.tsx`](app/components/dashboard.tsx)                               | Renderiza formulários, ranking, métricas, controles administrativos e guarda visual de acesso.                                         |
+| [`app/components/voting-status.tsx`](app/components/voting-status.tsx)                       | Mostra o estado da votação a partir do snapshot compartilhado.                                                                         |
+| [`app/routes/home.tsx`](app/routes/home.tsx), [`app/routes/admin.tsx`](app/routes/admin.tsx) | Compõem as páginas reutilizando os mesmos componentes e contextos.                                                                     |
+| [`app/components/ui/`](app/components/ui/)                                                   | Primitivos visuais shadcn/Base UI. O wrapper Sonner define aparência e posição dos toasts.                                             |
+| [`app/app.css`](app/app.css)                                                                 | Define tema, tokens semânticos, layout compartilhado, avisos e destaques do ranking.                                                   |
 
-`EthereumProvider` envolve `TuringProvider` porque a integração com o contrato consome a carteira. Ambos ficam acima de `<Outlet />`, compartilhando estado entre `/` e `/admin`. O projeto mantém SSR: APIs de navegador são acessadas em efeitos no cliente.
+`EthereumProvider` envolve `TuringProvider` porque a integração com o contrato consome a carteira. Ambos ficam acima de `<Outlet />`, compartilhando estado entre `/` e `/admin`. O frontend é uma SPA estática, sem SSR: todo o código roda no navegador.
 
 ## Onde acontece a reatividade por eventos
 
@@ -87,14 +90,14 @@ A carga completa fica na inicialização, reconexão e atualização manual ou r
 
 HTTP não recebe eventos espontaneamente. Após uma ação do próprio app, `execute()` aguarda o recibo e chama `refreshRef.current(receipt.blockNumber, action)`: o sincronizador consulta apenas status ou saldos, conforme a ação.
 
-| Gatilho | Reader HTTP | Reader WebSocket |
-| --- | --- | --- |
-| Carga inicial | Consulta todos os dados. | Consulta todos os dados e instala a assinatura. |
-| Abertura/encerramento pelo app | O recibo solicita apenas `voting()`. | O evento ou recibo solicita apenas `voting()`. |
-| Voto/emissão pelo app | O recibo solicita apenas os saldos. | Os eventos ou recibo solicitam apenas os saldos. |
-| Transação de outra carteira/aba | Aguarda um gatilho explícito de leitura. | O evento solicita a parte afetada. |
-| Atualização manual, volta à aba ou evento online | Recupera os dados ou a conexão. | Recupera os dados ou a conexão. |
-| Consulta periódica de ranking/votação | Não há. | Não há. |
+| Gatilho                                          | Reader HTTP                              | Reader WebSocket                                 |
+| ------------------------------------------------ | ---------------------------------------- | ------------------------------------------------ |
+| Carga inicial                                    | Consulta todos os dados.                 | Consulta todos os dados e instala a assinatura.  |
+| Abertura/encerramento pelo app                   | O recibo solicita apenas `voting()`.     | O evento ou recibo solicita apenas `voting()`.   |
+| Voto/emissão pelo app                            | O recibo solicita apenas os saldos.      | Os eventos ou recibo solicitam apenas os saldos. |
+| Transação de outra carteira/aba                  | Aguarda um gatilho explícito de leitura. | O evento solicita a parte afetada.               |
+| Atualização manual, volta à aba ou evento online | Recupera os dados ou a conexão.          | Recupera os dados ou a conexão.                  |
+| Consulta periódica de ranking/votação            | Não há.                                  | Não há.                                          |
 
 A confirmação de `eth_subscribe` indica que o nó aceitou a assinatura; não comprova que uma determinada alteração já tenha sido recebida e aplicada. O recibo complementa a entrega dos eventos e consulta pelo menos o bloco confirmado. Se os logs já atualizaram essa parte nesse bloco, a consulta do recibo é dispensada.
 
@@ -102,52 +105,52 @@ A confirmação de `eth_subscribe` indica que o nó aceitou a assinatura; não c
 
 ### Carteira: `EthereumContext.tsx`
 
-| Nome | Significado |
-| --- | --- |
-| `wallet.accounts` | Lista autorizada pelo provider para este site; alimenta o Select. |
-| `wallet.address` | Endereço ativo escolhido pelo app, utilizado para obter o signer. |
-| `wallet.chainId` | Rede atual da carteira; `null` enquanto desconhecida. |
-| `wallet.provider` | `BrowserProvider` que adapta a carteira para o ethers. Não é necessariamente o reader público. |
-| `hasWallet` / `connecting` | Extensão detectada / pedido de conexão ou permissão em andamento. |
-| `selectedAddress` | Ref com a preferência de conta, preservada enquanto a carteira é sincronizada. |
-| `version` / `current` | Contadores que descartam respostas de consultas anteriores à última mudança de conta/rede. |
-| `active` | Impede atualizações depois da limpeza do efeito. |
+| Nome                       | Significado                                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `wallet.accounts`          | Lista autorizada pelo provider para este site; alimenta o Select.                              |
+| `wallet.address`           | Endereço ativo escolhido pelo app, utilizado para obter o signer.                              |
+| `wallet.chainId`           | Rede atual da carteira; `null` enquanto desconhecida.                                          |
+| `wallet.provider`          | `BrowserProvider` que adapta a carteira para o ethers. Não é necessariamente o reader público. |
+| `hasWallet` / `connecting` | Extensão detectada / pedido de conexão ou permissão em andamento.                              |
+| `selectedAddress`          | Ref com a preferência de conta, preservada enquanto a carteira é sincronizada.                 |
+| `version` / `current`      | Contadores que descartam respostas de consultas anteriores à última mudança de conta/rede.     |
+| `active`                   | Impede atualizações depois da limpeza do efeito.                                               |
 
 O `localStorage` guarda somente o endereço público escolhido. Esse valor não concede autorização: ele só volta a ser usado se estiver presente na lista retornada por `eth_accounts`. Selecionar uma conta altera o endereço usado pelo app, sem trocar programaticamente a seleção visual dentro da extensão da carteira.
 
 ### Contrato e interface: `TuringContext.tsx`
 
-| Nome | Significado |
-| --- | --- |
-| `rpc` / `reader` | Provider público configurado / provider efetivamente escolhido para ler. A preferência é WS, HTTP e, na ausência de RPC, a carteira na rede correta. |
-| `snapshot` | Estado compartilhado: carga inicial seguida de atualizações parciais confirmadas. `null` indica que ainda não há dados. |
+| Nome                                        | Significado                                                                                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rpc` / `reader`                            | Provider público configurado / provider efetivamente escolhido para ler. A preferência é WS, HTTP e, na ausência de RPC, a carteira na rede correta.          |
+| `snapshot`                                  | Estado compartilhado: carga inicial seguida de atualizações parciais confirmadas. `null` indica que ainda não há dados.                                       |
 | `snapshot.teacherName` / `snapshot.teacher` | Codinome da professora retornado por `teacher()` / endereço consultado em `users(teacherName)`. Nome e endereço vêm da blockchain, no mesmo bloco da leitura. |
-| `snapshot.block` / `updatedAt` | Maior bloco aplicado / horário local da última atualização. Campos não afetados conservam os valores anteriores. |
-| `loading` / `refreshing` | Carga inicial / consulta em andamento, inclusive depois da carga inicial. |
-| `realtime` | A assinatura de logs foi confirmada pelo nó. |
-| `connectionError` / `error` | Falha de transporte/assinatura / falha ao ler o contrato. Uma leitura bem-sucedida não apaga uma falha de assinatura. |
-| `connectionVersion` | Contador que faz o efeito recriar a conexão após uma falha. |
-| `username` / `isRegistered` / `isAdmin` | Codinome da conta ativa / cadastro reconhecido / proprietário ou professora. São valores derivados da carteira e do snapshot. |
-| `readyToWrite` | Há carteira, provider, leitura do contrato e rede compatível. Cada ação ainda tem validações próprias. |
-| `busy` / `inTransaction` | Estado React que desabilita controles / trava síncrona que evita dois envios antes da próxima renderização. |
-| `session` / `currentSession` | Versão atual da carteira e versão capturada no início da operação; evitam aplicar o resultado da conta anterior à nova sessão. |
-| `transaction` | Registro local da última ação, fase, mensagem e hash; não é um histórico de transações. |
-| `refreshRef` | Função da instância atual do sincronizador: sem ação faz carga completa; com ação atualiza apenas a parte correspondente. |
-| `toastId` | Identifica o mesmo toast durante assinatura, espera, sucesso ou erro. |
+| `snapshot.block` / `updatedAt`              | Maior bloco aplicado / horário local da última atualização. Campos não afetados conservam os valores anteriores.                                              |
+| `loading` / `refreshing`                    | Carga inicial / consulta em andamento, inclusive depois da carga inicial.                                                                                     |
+| `realtime`                                  | A assinatura de logs foi confirmada pelo nó.                                                                                                                  |
+| `connectionError` / `error`                 | Falha de transporte/assinatura / falha ao ler o contrato. Uma leitura bem-sucedida não apaga uma falha de assinatura.                                         |
+| `connectionVersion`                         | Contador que faz o efeito recriar a conexão após uma falha.                                                                                                   |
+| `username` / `isRegistered` / `isAdmin`     | Codinome da conta ativa / cadastro reconhecido / proprietário ou professora. São valores derivados da carteira e do snapshot.                                 |
+| `readyToWrite`                              | Há carteira, provider, leitura do contrato e rede compatível. Cada ação ainda tem validações próprias.                                                        |
+| `busy` / `inTransaction`                    | Estado React que desabilita controles / trava síncrona que evita dois envios antes da próxima renderização.                                                   |
+| `session` / `currentSession`                | Versão atual da carteira e versão capturada no início da operação; evitam aplicar o resultado da conta anterior à nova sessão.                                |
+| `transaction`                               | Registro local da última ação, fase, mensagem e hash; não é um histórico de transações.                                                                       |
+| `refreshRef`                                | Função da instância atual do sincronizador: sem ação faz carga completa; com ação atualiza apenas a parte correspondente.                                     |
+| `toastId`                                   | Identifica o mesmo toast durante assinatura, espera, sucesso ou erro.                                                                                         |
 
 ### Fila de sincronização: `turing-sync.ts`
 
-| Nome | Significado |
-| --- | --- |
-| `filter` | Endereço cujos logs devem provocar uma leitura. |
-| `subscriptionRequests` | IDs das requisições JSON-RPC de assinatura ainda aguardando resposta. |
-| `active` | A instância pode publicar resultados; passa para `false` em `stop()`. |
-| `pending` | Conjunto de partes a consultar: `all`, `voting` ou `balances`. Pedidos recebidos durante uma consulta ficam pendentes. |
-| `minimumBlock` | Maior bloco exigido pelos eventos ou recibos já observados. |
-| `running` | Promise da fila em execução, compartilhada com novos pedidos. |
-| `current` | Estado local do sincronizador, incluindo carga inicial e atualizações parciais. |
-| `votingBlock` / `balancesBlock` | Último bloco consultado para cada parte, evitando leituras repetidas após eventos e recibos do mesmo bloco. |
-| `subscriptionTimer` | Prazo de confirmação da assinatura; não busca dados periodicamente. |
+| Nome                            | Significado                                                                                                            |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `filter`                        | Endereço cujos logs devem provocar uma leitura.                                                                        |
+| `subscriptionRequests`          | IDs das requisições JSON-RPC de assinatura ainda aguardando resposta.                                                  |
+| `active`                        | A instância pode publicar resultados; passa para `false` em `stop()`.                                                  |
+| `pending`                       | Conjunto de partes a consultar: `all`, `voting` ou `balances`. Pedidos recebidos durante uma consulta ficam pendentes. |
+| `minimumBlock`                  | Maior bloco exigido pelos eventos ou recibos já observados.                                                            |
+| `running`                       | Promise da fila em execução, compartilhada com novos pedidos.                                                          |
+| `current`                       | Estado local do sincronizador, incluindo carga inicial e atualizações parciais.                                        |
+| `votingBlock` / `balancesBlock` | Último bloco consultado para cada parte, evitando leituras repetidas após eventos e recibos do mesmo bloco.            |
+| `subscriptionTimer`             | Prazo de confirmação da assinatura; não busca dados periodicamente.                                                    |
 
 ## Fluxo de uma transação
 
@@ -164,18 +167,18 @@ Se a carteira mudar durante a espera, a transação já enviada não é cancelad
 
 ## Decisões de projeto
 
-| Decisão | Motivo |
-| --- | --- |
-| Separar carteira, contrato e sincronizador. | Isola permissões/assinaturas, estado React e ciclo dos eventos. As páginas ficam responsáveis pela composição visual. |
-| Usar um reader público independente da carteira. | Permite consultar dados sem conectar uma conta e evita recriar a assinatura ao trocar somente o endereço ativo. |
-| Consultar apenas a parte afetada por cada aviso. | Eventos sem parâmetros não transportam estado; `voting()` e `balanceOf()` fornecem valores absolutos, preservando os demais campos. |
-| Fixar as consultas de cada atualização no mesmo bloco. | O bloco inclui o evento/recibo; partes não afetadas preservam seus valores anteriores. |
-| Usar `bigint` e manter o campo de quantidade como texto. | Preserva os inteiros de `uint256`; Turings têm `decimals() = 0`. |
-| Descobrir os codinomes em `validUsernames` e consultar seus endereços em `users`. | A lista vem da blockchain, sem depender de nomes ou quantidade de alunos fixados no frontend. |
-| Derivar permissões para a UI, com validação também no contrato. | Esconder um botão não impede uma chamada direta. Os guards Solidity definem a autorização efetiva. |
-| Compartilhar um estado entre ranking, métricas e status. | As atualizações parciais são publicadas no mesmo contexto React. |
-| Usar Sonner para operações e avisos persistentes para conexão/configuração. | Confirmações podem desaparecer; problemas que exigem ação devem continuar visíveis. |
-| Mostrar último estado conhecido quando há falha. | Um problema de conexão não deve ser apresentado como saldo zero ou votação encerrada. |
+| Decisão                                                                           | Motivo                                                                                                                              |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Separar carteira, contrato e sincronizador.                                       | Isola permissões/assinaturas, estado React e ciclo dos eventos. As páginas ficam responsáveis pela composição visual.               |
+| Usar um reader público independente da carteira.                                  | Permite consultar dados sem conectar uma conta e evita recriar a assinatura ao trocar somente o endereço ativo.                     |
+| Consultar apenas a parte afetada por cada aviso.                                  | Eventos sem parâmetros não transportam estado; `voting()` e `balanceOf()` fornecem valores absolutos, preservando os demais campos. |
+| Fixar as consultas de cada atualização no mesmo bloco.                            | O bloco inclui o evento/recibo; partes não afetadas preservam seus valores anteriores.                                              |
+| Usar `bigint` e manter o campo de quantidade como texto.                          | Preserva os inteiros de `uint256`; Turings têm `decimals() = 0`.                                                                    |
+| Descobrir os codinomes em `validUsernames` e consultar seus endereços em `users`. | A lista vem da blockchain, sem depender de nomes ou quantidade de alunos fixados no frontend.                                       |
+| Derivar permissões para a UI, com validação também no contrato.                   | Esconder um botão não impede uma chamada direta. Os guards Solidity definem a autorização efetiva.                                  |
+| Compartilhar um estado entre ranking, métricas e status.                          | As atualizações parciais são publicadas no mesmo contexto React.                                                                    |
+| Usar Sonner para operações e avisos persistentes para conexão/configuração.       | Confirmações podem desaparecer; problemas que exigem ação devem continuar visíveis.                                                 |
+| Mostrar último estado conhecido quando há falha.                                  | Um problema de conexão não deve ser apresentado como saldo zero ou votação encerrada.                                               |
 
 ## Comportamento
 

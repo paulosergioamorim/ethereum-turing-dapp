@@ -1,4 +1,3 @@
-import type { Route } from "./+types/admin";
 import {
   AdminGuard,
   PageHeading,
@@ -9,21 +8,16 @@ import {
   VotingControls,
 } from "~/components/dashboard";
 
-export function meta({}: Route.MetaArgs) {
-  return [
-    { title: "Turing · Administração" },
-    {
-      name: "description",
-      content: "Emita Turings e gerencie a votação da turma.",
-    },
-  ];
-}
-
 // AdminGuard controla a apresentação; as mesmas ações também são validadas por
 // execute e pelo contrato. Reutilizar TuringForm evita divergir regras entre páginas.
 export default function Admin() {
   return (
     <AdminGuard>
+      <title>Turing · Administração</title>
+      <meta
+        name="description"
+        content="Emita Turings e gerencie a votação da turma."
+      />
       <div className="space-y-7">
         <PageHeading admin />
         <Stats />

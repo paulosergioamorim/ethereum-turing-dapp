@@ -57,7 +57,7 @@ O construtor define `owner` como a conta que faz o deploy, cadastra a professora
 │   └── Turing.t.sol        # Testes Solidity (forge-std)
 ├── ignition/
 │   └── modules/Turing.ts   # Módulo de deploy com Hardhat Ignition
-├── frontend/               # DApp em React + React Router
+├── frontend/               # DApp SPA em React + Vite + React Router
 │   ├── app/
 │   │   ├── components/     # Ranking, formulários, carteira e estado do contrato
 │   │   ├── hooks/          # Sessão da carteira, transporte RPC e transações
@@ -75,8 +75,8 @@ O construtor define `owner` como a conta que faz o deploy, cadastra a professora
 | --- | --- |
 | Contrato | Solidity, OpenZeppelin Contracts, Hardhat 3 e Hardhat Ignition |
 | Testes do contrato | Testes Solidity compatíveis com Foundry (`forge-std`) executados pelo Hardhat |
-| Frontend | React 19, React Router 8, TypeScript, Vite, Tailwind CSS 4, shadcn/Base UI e ethers v6 |
-| Qualidade | Vitest, Testing Library, TypeScript e build de produção do React Router |
+| Frontend | React 19, React Router 8, TypeScript, Vite (SPA), Tailwind CSS 4, shadcn/Base UI e ethers v6 |
+| Qualidade | Vitest, Testing Library, TypeScript e build estático do Vite |
 
 ## Interface web
 
@@ -230,6 +230,8 @@ npm test
 npm run typecheck
 npm run build
 ```
+
+O build gera a SPA estática em `frontend/dist/`; `pnpm preview` serve esse resultado localmente. Em produção, publique o `dist/` em qualquer host estático configurado com fallback para `index.html`, para que `/admin` funcione ao recarregar a página.
 
 ## Segurança e limitações
 
