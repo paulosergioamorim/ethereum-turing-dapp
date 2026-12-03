@@ -44,25 +44,47 @@ contract Turing is ERC20 {
     constructor() ERC20("Turing", "TURING") {
         teacher = "roberta";
         setUser(teacher, 0x502542668aF09fa7aea52174b9965A7799343Df7);
-        setUser("nome1", 0x70997970C51812dc3A010C7d01b50e0d17dc79C8);
-        setUser("nome2", 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC);
-        setUser("nome3", 0x90F79bf6EB2c4f870365E785982E1f101E93b906);
-        setUser("nome4", 0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65);
-        setUser("nome5", 0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc);
-        setUser("nome6", 0x976EA74026E726554dB657fA54763abd0C3a0aa9);
-        setUser("nome7", 0x14dC79964da2C08b23698B3D3cc7Ca32193d9955);
-        setUser("nome8", 0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f);
-        setUser("nome9", 0xa0Ee7A142d267C1f36714E4a8F75612F20a79720);
-        setUser("nome10", 0xBcd4042DE499D14e55001CcbB24a551F3b954096);
-        setUser("nome11", 0x71bE63f3384f5fb98995898A86B02Fb2426c5788);
-        setUser("nome12", 0xFABB0ac9d68B0B445fB7357272Ff202C5651694a);
-        setUser("nome13", 0x1CBd3b2770909D4e10f157cABC84C7264073C9Ec);
-        setUser("nome14", 0xdF3e18d64BC6A983f673Ab319CCaE4f1a57C7097);
-        setUser("nome15", 0xcd3B766CCDd6AE721141F452C550Ca635964ce71);
-        setUser("nome16", 0x2546BcD3c84621e976D8185a91A922aE77ECEc30);
-        setUser("nome17", 0xbDA5747bFD65F08deb54cb465eB87D40e51B197E);
-        setUser("nome18", 0xdD2FD4581271e230360230F9337D5c0430Bf44C0);
-        setUser("nome19", 0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199);
+        // 03/12
+        setUser("paulosergio", 0x37d481f974E685af5A1F228b7A2B99B9C9f2B7cf);
+        setUser("rodolfocontracts", 0x5DF398Ef6858187aDE9b9bF4D81591B4fa39e9c2);
+        setUser("phquedevez", 0x9cc7e7e6684841C24e752B776A577bE542F9a5e5);
+        setUser("jvsoares", 0xd84001fA288B4AF31A4E97033c990da1a81f7A93);
+        setUser("conradosantos", 0xb301F43f71036B083E7f5D7393F04C75c55B203a);
+        setUser("ray", 0x7525974A686ae221D505870F938A204420C830E1);
+        setUser("gabrielzuany", 0x2cCc803D70694c743E28c111C256155f1b6E9848);
+        setUser("gnoliveira", 0x37967B719e2f2c502786630e05715f64bb316291);
+        setUser("rcarvalho", 0x8F6ed1246778124a4AeC526f57e198A587B3b6db);
+        setUser("milena", 0x594a13Bf356dE3fDFA7b183e7dF6e0e0c4A88aCa);
+        setUser("thaisbrandao", 0x5a6A2d497400d4c4d10c57ff891F4b2353fa13a6);
+        setUser("marinabragatto", 0xDCb6bCf88360B77c717B2f01b2fB4aEBf4003447);
+        // 08/12
+        setUser("athilarodrigues", address(1)); // mock
+        setUser("vspassamani", 0x1331eB43b169327db46f87Cb67A22D0a4a0a6ce7);
+        setUser("ansouza", 0xBC1658FF7f09c44624a890F3e544A14aB425B3E0);
+        setUser("rsaltoe", address(2)); // mock
+        setUser("alinemanhaes", 0xaE722bF34670d7eCa4248BCa18660BbCeb3F665A);
+        setUser("malu", 0x33B1f361A797a2Fb7651213e47dFa8179914a224);
+        setUser("barbara", 0xAC68ce90aC57Ea3347e0ff013521B9eF91094418);
+        setUser("raphael", 0xB9Eff82710e782a5cfd685176E9026828cFb0Bba);
+        setUser("joaoloss", 0x5d31Dac7AB032374aD2DC57E9FB405c65CF954aC);
+        setUser("arthurtosi", 0x0fCE0d45f03E65549CB25B7b81432Dd42c2537df);
+        setUser("mzmurad", 0x9FDf0B126D0AdF7d177AC9Bc818A89ab85eeB36a);
+        setUser("dosbrocco", 0x71678Ce4f9Ca92F74f1a629f9387BE0ca9F133ed);
+        setUser("aquario", 0xCdA62843baE97e469C5bE821244421d7f43524E1);
+        setUser("gabrielsenadc", 0x73Cd38ADC585785E05B6869aB3929e40B649DF11);
+        // 10/12
+        setUser("yurimutz", 0xE7dba95Cf0460310de0c5b204b9D9ac8Af2872bd);
+        setUser("rafaelmatos", 0xb8EB4486b49Af8398fC6441C5CC4655Cd500ceDC);
+        setUser("ngfreitas", 0x22aD7A0678ff1528eD936fA722470bd21982F6De);
+        setUser("ricardomodenese", 0xFdD3A70A6D634f8f003Ad3B1Fe0DC84163ec6F57);
+        setUser("kaioporemlevanto", 0x147E9Ec0fa3749850FE87fD3BeFE374eA1eF4730);
+        setUser("emperim", 0x1AF864eA1EB8bE674a8D6b0D0863303d252e37F3);
+        setUser("pars", 0x031C2c8F31d7ECFF213581bF70cB208a05766F6a);
+        setUser("gbsarti", 0x6CF293142Ee01Abd5F647Ad17369c5b891D68db8);
+        setUser("jcquadros", 0xe050AF79F810fcC80cE2333E43Bd2987d7A1A51D);
+        setUser("aureaoliveira", address(7)); // mock
+        setUser("phbravim", 0xCDa4cfBb7e21F7489154EE22a93288b7BEd35350);
+        setUser("arthurmaciel", 0x4A5aC3b1Cb0DfBd8589A7167CbdF8e8425c88537);
         owner = msg.sender;
         voting = true;
     }
